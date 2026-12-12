@@ -4,6 +4,13 @@ on:
   workflow_dispatch:
   push:
     branches: [master]
+  # Called by release-mac.yml so the release build never duplicates these steps.
+  workflow_call:
+    inputs:
+      ref:
+        description: Git ref to build (defaults to the caller's ref)
+        required: false
+        type: string
 
 concurrency:
   group: build-mac-${{ github.ref }}
@@ -20,6 +27,9 @@ jobs:
 
     steps:
       - uses: actions/checkout@v4
+        with:
+          # Empty for push/dispatch, set when release-mac.yml builds a tag.
+          ref: ${{ inputs.ref || github.ref }}
 
       - uses: actions/setup-node@v4
         with:

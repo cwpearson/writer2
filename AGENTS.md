@@ -191,6 +191,16 @@ directory. On macOS:
 
 `.github/workflows/build-mac.yml` builds an Apple Silicon `Writer.app` on a
 GitHub macOS runner, ad-hoc signs it (`APPLE_SIGNING_IDENTITY: "-"`), packages
-it with `tar`, and uploads `Writer-macos-arm64`. The workflow expects the
-repository root to be this project (where `package.json` and `src-tauri/`
-live). It has not yet been exercised on GitHub.
+it with `tar`, and uploads `Writer-macos-arm64`. It runs on pushes to `master`
+and manual dispatch, and is also called as a reusable workflow so the release
+path shares one build definition.
+
+`.github/workflows/release-mac.yml` runs on `v*` tags (or manual dispatch with
+an existing tag). It calls `build-mac.yml`, verifies the tag equals
+`v<tauri.conf.json version>`, and publishes a GitHub Release with
+`Writer.app.tar.gz` attached. Bump `version` in both `package.json` and
+`src-tauri/tauri.conf.json` before tagging.
+
+The workflows expect the repository root to be this project (where
+`package.json` and `src-tauri/` live). They have not yet been exercised on
+GitHub.

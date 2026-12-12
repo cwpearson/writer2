@@ -48,6 +48,19 @@ GitHub-hosted macOS runner and uploads it as `Writer-macos-arm64`. The bundle is
 ad-hoc signed (`APPLE_SIGNING_IDENTITY: "-"`), so no Apple account is required;
 first launch may need right-click → Open on another Mac.
 
+## Releases
+
+Pushing a `v*` tag (for example `v2.0.0`) runs
+`.github/workflows/release-mac.yml`, which builds the same app bundle and
+publishes a GitHub Release with `Writer.app.tar.gz` attached. The tag must match
+the version in `src-tauri/tauri.conf.json`, so bump `package.json` and
+`src-tauri/tauri.conf.json` first:
+
+```sh
+git tag v2.0.0
+git push origin v2.0.0
+```
+
 ## Notes
 
 - There is no login. The OS user account protects the local data.
