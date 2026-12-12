@@ -3,6 +3,28 @@
 A fully local desktop port of the Writer web app, built with Tauri 2, Rust,
 SQLite, and vanilla TypeScript.
 
+## Download
+
+Grab the newest build from the **[latest release](https://github.com/cwpearson/writer2/releases/latest)**.
+The direct link to the asset is
+`https://github.com/cwpearson/writer2/releases/latest/download/Writer.app.tar.gz`
+(Apple Silicon, `Writer.app.tar.gz`):
+
+```sh
+curl -LO https://github.com/cwpearson/writer2/releases/latest/download/Writer.app.tar.gz
+tar xzf Writer.app.tar.gz
+mv Writer.app /Applications/
+xattr -dr com.apple.quarantine /Applications/Writer.app
+```
+
+The bundle is ad-hoc signed and not notarized, so on first launch macOS says
+“Apple could not verify that ‘Writer’ is free of malware” and offers only
+*Move to Trash* / *Done*. Since macOS 15 there is no right-click → *Open*
+bypass for un-notarized apps; the `xattr` line above clears the quarantine flag
+that the download carries, which is the fix. Downloading again re-applies the
+flag, so re-run that line (or use *System Settings → Privacy & Security → Open
+Anyway*).
+
 ## Development
 
 ```sh
@@ -46,7 +68,8 @@ requests leave the machine; writing data and media remain local.
 `.github/workflows/build-mac.yml` builds an Apple Silicon `Writer.app` on a
 GitHub-hosted macOS runner and uploads it as `Writer-macos-arm64`. The bundle is
 ad-hoc signed (`APPLE_SIGNING_IDENTITY: "-"`), so no Apple account is required;
-first launch may need right-click → Open on another Mac.
+first launch on another Mac needs `xattr -dr com.apple.quarantine Writer.app`
+after downloading (see [Download](#download)).
 
 ## Releases
 
