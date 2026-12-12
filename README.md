@@ -4,25 +4,22 @@ A desktop writing app built with Tauri 2, Rust, SQLite, and vanilla TypeScript.
 
 ## Download
 
-Grab the newest build from the **[latest release](https://github.com/cwpearson/writer2/releases/latest)**.
-The direct link to the asset is
-`https://github.com/cwpearson/writer2/releases/latest/download/Writer.app.tar.gz`
-(Apple Silicon, `Writer.app.tar.gz`):
+Grab the newest build from the **[latest release](https://github.com/cwpearson/writer2/releases/latest)**, or download
+[`Writer.dmg`](https://github.com/cwpearson/writer2/releases/latest/download/Writer.dmg)
+directly (Apple Silicon).
+
+Double-click `Writer.dmg` and drag **Writer** into your Applications folder.
+The app is ad-hoc signed and not notarized, so on first launch macOS says
+“Apple could not verify that ‘Writer’ is free of malware” and offers only
+*Move to Trash* / *Done*. Since macOS 15 there is no right-click → *Open*
+bypass for un-notarized apps; clear the quarantine flag once after installing:
 
 ```sh
-curl -LO https://github.com/cwpearson/writer2/releases/latest/download/Writer.app.tar.gz
-tar xzf Writer.app.tar.gz
-mv Writer.app /Applications/
 xattr -dr com.apple.quarantine /Applications/Writer.app
 ```
 
-The bundle is ad-hoc signed and not notarized, so on first launch macOS says
-“Apple could not verify that ‘Writer’ is free of malware” and offers only
-*Move to Trash* / *Done*. Since macOS 15 there is no right-click → *Open*
-bypass for un-notarized apps; the `xattr` line above clears the quarantine flag
-that the download carries, which is the fix. Downloading again re-applies the
-flag, so re-run that line (or use *System Settings → Privacy & Security → Open
-Anyway*).
+Downloading again re-applies the flag, so re-run that line (or use
+*System Settings → Privacy & Security → Open Anyway*).
 
 ## Development
 
@@ -74,7 +71,7 @@ after downloading (see [Download](#download)).
 
 Pushing a `v*` tag (for example `v2.0.0`) runs
 `.github/workflows/release-mac.yml`, which builds the same app bundle and
-publishes a GitHub Release with `Writer.app.tar.gz` attached.
+publishes a GitHub Release with `Writer.dmg` attached.
 
 Bump the version in all three places and keep them identical:
 
