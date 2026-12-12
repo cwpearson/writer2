@@ -7,7 +7,7 @@ use crate::state::AppState;
 pub fn get_bootstrap(state: State<'_, AppState>) -> Bootstrap {
     Bootstrap {
         ai_enabled: state.ai_enabled(),
-        version: env!("CARGO_PKG_VERSION").to_string(),
+        version: crate::version::display(),
         data_dir: state.paths.data_dir.to_string_lossy().to_string(),
     }
 }

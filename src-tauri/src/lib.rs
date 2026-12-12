@@ -7,6 +7,7 @@ mod models;
 mod runs;
 mod state;
 mod status;
+mod version;
 
 use std::sync::Arc;
 
@@ -64,6 +65,8 @@ pub fn run() {
                 .map_err(|err| Box::<dyn std::error::Error>::from(err.to_string()))?;
             let runs = runs::RunRegistry::new(app.handle().clone());
             app.manage(state::AppState::new(conn, settings, paths, runs));
+            #[cfg(target_os = "macos")]
+            setup_about_menu(app.handle())?;
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -108,6 +111,31 @@ pub fn run() {
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
+}
+
+#[cfg(target_os = "macos")]
+fn setup_about_menu(app: &tauri::AppHandle) -> tauri::Result<()> {
+    use tauri::menu::{AboutMetadata, Menu, MenuItemKind, PredefinedMenuItem};
+
+    let menu = Menu::default(app)?;
+    // Replace the default About entry so it reports the build's version and git SHA.
+    if let Some(MenuItemKind::Submenu(app_menu)) = menu.items()?.into_iter().next() {
+        app_menu.remove_at(0)?;
+        let about = PredefinedMenuItem::about(
+            app,
+            Some("About Writer"),
+            Some(AboutMetadata {
+                name: Some("Writer".into()),
+                version: Some(version::VERSION.into()),
+                short_version: version::git_sha().map(str::to_string),
+                copyright: Some(version::copyright()),
+                ..Default::default()
+            }),
+        )?;
+        app_menu.insert(&about, 0)?;
+    }
+    app.set_menu(menu)?;
+    Ok(())
 }
 
 #[allow(dead_code)]
