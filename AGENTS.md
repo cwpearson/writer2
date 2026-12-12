@@ -1,8 +1,8 @@
 # AGENTS.md — Writer desktop app
 
 A fully local Tauri 2 desktop writing app: Rust + rusqlite backend, vanilla
-TypeScript frontend, bundled Quill editor. No server, no login. Optional AI
-features call OpenRouter only when an API key is configured.
+TypeScript frontend, bundled Quill editor. No server. Optional AI features call
+OpenRouter only when an API key is configured.
 
 ## Environment and commands
 
@@ -77,9 +77,8 @@ directory. On macOS:
   with `0600` permissions. Do not add it to source control.
 - Environment variables such as `OPENROUTER_API_KEY` override file settings at
   load time. Saving settings persists the effective values.
-- Schema migration is `CREATE TABLE IF NOT EXISTS` in `src/db.rs`. Existing
-  databases are not imported or upgraded from another application; treat the
-  schema as the app's own.
+- Schema migration is `CREATE TABLE IF NOT EXISTS` in `src/db.rs`. The schema is
+  the app's own.
 - SQLite runs WAL mode with one shared connection behind a mutex, matching the
   app's single-window assumptions.
 - Media files are named with a timestamp and scene id. Rows and files must be
@@ -135,8 +134,8 @@ directory. On macOS:
   checks: the app is single-window. `scene.version` still increments and is
   meaningful for AI summary/claim staleness and the AI `edit_scene` conflict
   check.
-- There is no login, session cookie, CSRF token, rate limiter, or server.
-  Do not add them back.
+- The app is fully local and single-user. The OS account protects the data, and
+  there is no network service.
 - The capability file grants `core:default`, `core:event:default`,
   `opener:default`, and `dialog:default`. New native plugins need their
   capability added in `src-tauri/capabilities/default.json`.

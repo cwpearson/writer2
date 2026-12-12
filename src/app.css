@@ -38,26 +38,6 @@ a {
 .error {
     color: #ff9c97;
 }
-.login {
-    display: grid;
-    place-items: center;
-    min-height: 100vh;
-}
-.login main {
-    width: 22rem;
-}
-.login label {
-    display: grid;
-    gap: 0.4rem;
-    margin: 1rem 0;
-}
-.login input {
-    padding: 0.55rem;
-    border: 1px solid #625e59;
-    border-radius: 4px;
-    background: #272522;
-    color: inherit;
-}
 .home {
     margin: 1rem auto;
     padding: 0 1rem;

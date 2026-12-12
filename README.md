@@ -1,7 +1,6 @@
 # writer2
 
-A fully local desktop port of the Writer web app, built with Tauri 2, Rust,
-SQLite, and vanilla TypeScript.
+A desktop writing app built with Tauri 2, Rust, SQLite, and vanilla TypeScript.
 
 ## Download
 
@@ -100,6 +99,5 @@ git push origin v2.0.0
 
 ## Notes
 
-- There is no login. The OS user account protects the local data.
-- Fresh databases only; there is no importer from the Go web app.
+- The OS user account protects the local data.
 - External assets are bundled locally (Quill, resize module, CSS, favicon).
