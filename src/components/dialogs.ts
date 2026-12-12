@@ -124,6 +124,7 @@ export function askText(
     title?: string;
     placeholder?: string;
     confirmLabel?: string;
+    autocorrect?: boolean;
   } = {},
 ): Promise<string | null> {
   return new Promise((resolve) => {
@@ -136,6 +137,11 @@ export function askText(
     input.className = "dialog-input";
     input.type = "text";
     input.value = initialValue;
+    if (options.autocorrect === false) {
+      input.setAttribute("autocorrect", "off");
+      input.setAttribute("autocapitalize", "off");
+      input.spellcheck = false;
+    }
     if (options.placeholder) input.placeholder = options.placeholder;
     const actions = document.createElement("div");
     actions.className = "dialog-actions";

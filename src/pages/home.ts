@@ -26,7 +26,9 @@ function storyArticle(story: Story, reload: () => void): HTMLElement {
   const rename = document.createElement("button");
   rename.textContent = "Rename";
   rename.onclick = async () => {
-    const title = await askText("New title:", story.title);
+    const title = await askText("New title:", story.title, {
+      autocorrect: false,
+    });
     if (!title?.trim()) return;
     try {
       await api.renameStory(story.id, title);
@@ -73,7 +75,9 @@ export async function renderHome(
     const newStory = document.createElement("button");
     newStory.textContent = "New story";
     newStory.onclick = async () => {
-      const title = await askText("Story title:");
+      const title = await askText("Story title:", "", {
+        autocorrect: false,
+      });
       if (!title?.trim()) return;
       try {
         const created = await api.createStory(title);
