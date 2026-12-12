@@ -59,21 +59,19 @@ a {
     color: inherit;
 }
 .home {
-    margin: 3rem auto;
+    margin: 1rem auto;
     padding: 0 1rem;
 }
-.home header,
 .nav {
     display: flex;
     align-items: center;
     gap: 1rem;
 }
-.home header h1,
 .nav h1 {
     margin-right: auto;
 }
-.home form,
-.nav form {
+.nav form,
+.home form {
     display: contents;
 }
 .stories {

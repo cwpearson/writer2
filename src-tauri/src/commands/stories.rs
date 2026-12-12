@@ -28,7 +28,7 @@ fn group_stories(stories: Vec<Story>) -> Vec<StoryGroup> {
     for story in stories {
         let updated = parse_time(&story.updated_at).with_timezone(&Local);
         let (key, label) = if updated.date_naive() >= today {
-            ("today".to_string(), "Edited today".to_string())
+            ("today".to_string(), "Today".to_string())
         } else if updated >= recent_start {
             ("recent".to_string(), "Last 30 days".to_string())
         } else if updated.year() == now.year() {
@@ -338,7 +338,7 @@ mod tests {
         let recent = now.with_timezone(&Utc) - Duration::days(10);
         let older = now.with_timezone(&Utc) - Duration::days(60);
         let groups = group_stories(vec![story(1, today), story(2, recent), story(3, older)]);
-        assert_eq!(groups[0].label, "Edited today");
+        assert_eq!(groups[0].label, "Today");
         assert_eq!(groups[0].stories[0].id, 1);
         assert_eq!(groups[1].label, "Last 30 days");
         assert_eq!(groups[1].stories[0].id, 2);

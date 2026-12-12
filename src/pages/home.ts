@@ -68,7 +68,8 @@ export async function renderHome(
     root.replaceChildren(draw(page));
   }
 
-  function draw(page: HomePage): HTMLElement {
+  function draw(page: HomePage): DocumentFragment {
+    const fragment = document.createDocumentFragment();
     const main = document.createElement("main");
     main.className = "home";
 
@@ -87,7 +88,7 @@ export async function renderHome(
       }
     };
 
-    main.append(createNav({ title: "Stories", actions: [newStory] }));
+    fragment.append(createNav({ title: "Stories", actions: [newStory] }));
 
     const stories = document.createElement("section");
     stories.className = "stories";
@@ -166,7 +167,8 @@ export async function renderHome(
     }
 
     main.append(stories);
-    return main;
+    fragment.append(main);
+    return fragment;
   }
 
   await reload();
