@@ -198,8 +198,10 @@ path shares one build definition.
 `.github/workflows/release-mac.yml` runs on `v*` tags (or manual dispatch with
 an existing tag). It calls `build-mac.yml`, verifies the tag equals
 `v<tauri.conf.json version>`, and publishes a GitHub Release with
-`Writer.app.tar.gz` attached. Bump `version` in both `package.json` and
-`src-tauri/tauri.conf.json` before tagging.
+`Writer.app.tar.gz` attached. Bump `version` in `package.json`,
+`src-tauri/tauri.conf.json`, and `src-tauri/Cargo.toml` (the runtime version
+shown in Settings and the About panel comes from `CARGO_PKG_VERSION`) before
+tagging.
 
 The workflows expect the repository root to be this project (where
 `package.json` and `src-tauri/` live). They have not yet been exercised on
