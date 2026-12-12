@@ -4,6 +4,9 @@ on:
   workflow_dispatch:
   push:
     branches: [master]
+    paths-ignore:
+      - README.md
+      - AGENTS.md
   # Called by release-mac.yml so the release build never duplicates these steps.
   workflow_call:
     inputs:
@@ -52,7 +55,8 @@ jobs:
         uses: tauri-apps/tauri-action@1deb371b0cd8bd54025b384f1cd735e725c4060f # action-v1.0.0
         env:
           # Ad-hoc signing: no Apple Developer account or notarization needed.
-          # Recipients may still need to right-click → Open the first time.
+          # Recipients must strip the quarantine flag on first launch:
+          # xattr -dr com.apple.quarantine /Applications/Writer.app
           APPLE_SIGNING_IDENTITY: "-"
         with:
           args: "--target aarch64-apple-darwin --bundles app"
