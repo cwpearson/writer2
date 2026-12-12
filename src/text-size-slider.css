@@ -1,0 +1,23 @@
+:root {
+    /* The scene editor's default reading size; overridden by its saved preference. */
+    --main-editor-font-size: 120%;
+}
+
+.text-size-control {
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+    margin-left: auto;
+}
+
+.text-size-control input {
+    width: 8rem;
+}
+
+.text-size-control output {
+    min-width: 3.25rem;
+}
+
+.editor .ql-editor {
+    font-size: var(--main-editor-font-size);
+}

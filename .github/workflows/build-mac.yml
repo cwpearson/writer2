@@ -1,0 +1,59 @@
+name: build-mac
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+concurrency:
+  group: build-mac-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  mac:
+    timeout-minutes: 45
+    # GitHub's current macOS runner is Apple Silicon. Keep the target explicit
+    # so the artifact name and bundle path always match.
+    runs-on: macos-latest
+    permissions:
+      contents: read
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: lts/*
+          cache: npm
+          cache-dependency-path: package-lock.json
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-darwin
+
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: './src-tauri -> target'
+
+      - name: Install frontend dependencies
+        run: npm ci
+
+      - name: Build Writer.app (ad-hoc signed)
+        uses: tauri-apps/tauri-action@v1
+        env:
+          # Ad-hoc signing: no Apple Developer account or notarization needed.
+          # Recipients may still need to right-click → Open the first time.
+          APPLE_SIGNING_IDENTITY: "-"
+        with:
+          args: "--target aarch64-apple-darwin --bundles app"
+
+      - name: Package app bundle
+        run: |
+          cd src-tauri/target/aarch64-apple-darwin/release/bundle/macos
+          tar -czf Writer.app.tar.gz Writer.app
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Writer-macos-arm64
+          path: src-tauri/target/aarch64-apple-darwin/release/bundle/macos/Writer.app.tar.gz
+          archive: false

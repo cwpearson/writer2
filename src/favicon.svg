@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <title>Writer</title>
+  <path fill="#faf9f6" stroke="#252525" stroke-linejoin="round" stroke-width="4" d="M14 6h25l11 11v41H14z"/>
+  <path fill="#f4f2ec" stroke="#252525" stroke-linejoin="round" stroke-width="4" d="M39 6v11h11"/>
+  <path fill="none" stroke="#234" stroke-linecap="round" stroke-linejoin="round" stroke-width="5" d="m19 29 5 20 8-13 8 13 5-20"/>
+</svg>

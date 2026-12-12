@@ -1,0 +1,114 @@
+mod ai;
+mod commands;
+mod config;
+mod db;
+mod delta;
+mod models;
+mod runs;
+mod state;
+mod status;
+
+use std::sync::Arc;
+
+use tauri::Manager;
+
+fn media_response(state: &state::AppState, uri_path: &str) -> tauri::http::Response<Vec<u8>> {
+    use tauri::http::{Response, StatusCode, header};
+    let id: i64 = uri_path
+        .trim_start_matches('/')
+        .split('/')
+        .next()
+        .and_then(|value| value.parse().ok())
+        .unwrap_or(0);
+    let conn = state.db.lock().unwrap();
+    let media = commands::media::load_media(&conn, id).ok().flatten();
+    drop(conn);
+    let Some(media) = media else {
+        return Response::builder()
+            .status(StatusCode::NOT_FOUND)
+            .body(b"not found".to_vec())
+            .unwrap();
+    };
+    match std::fs::read(state.paths.media_dir.join(&media.filename)) {
+        Ok(bytes) => Response::builder()
+            .status(StatusCode::OK)
+            .header(header::CONTENT_TYPE, media.content_type)
+            .header(
+                header::CACHE_CONTROL,
+                "private, max-age=31536000, immutable",
+            )
+            .body(bytes)
+            .unwrap(),
+        Err(_) => Response::builder()
+            .status(StatusCode::NOT_FOUND)
+            .body(b"not found".to_vec())
+            .unwrap(),
+    }
+}
+
+#[cfg_attr(mobile, tauri::mobile_entry_point)]
+pub fn run() {
+    tauri::Builder::default()
+        .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_dialog::init())
+        .register_uri_scheme_protocol("writer-media", |ctx, request| {
+            let state = ctx.app_handle().state::<state::AppState>();
+            media_response(&state, request.uri().path())
+        })
+        .setup(|app| {
+            let data_dir = app.path().app_data_dir()?;
+            let paths = config::Paths::resolve(data_dir)
+                .map_err(|err| Box::<dyn std::error::Error>::from(err))?;
+            let settings = config::load_settings(&paths.config_path);
+            let conn = db::open(&paths.db_path, &paths.media_dir)
+                .map_err(|err| Box::<dyn std::error::Error>::from(err.to_string()))?;
+            let runs = runs::RunRegistry::new(app.handle().clone());
+            app.manage(state::AppState::new(conn, settings, paths, runs));
+            Ok(())
+        })
+        .invoke_handler(tauri::generate_handler![
+            commands::stories::get_home,
+            commands::stories::create_story,
+            commands::stories::rename_story,
+            commands::stories::trash_story,
+            commands::stories::restore_story,
+            commands::stories::delete_story_forever,
+            commands::stories::empty_story_trash,
+            commands::scenes::get_story_editor,
+            commands::scenes::get_scene,
+            commands::scenes::create_scene,
+            commands::scenes::reorder_scenes,
+            commands::scenes::save_scene,
+            commands::scenes::trash_scene,
+            commands::scenes::restore_scene,
+            commands::scenes::delete_scene_forever,
+            commands::scenes::empty_trash,
+            commands::media::upload_scene_image,
+            commands::snapshots::list_snapshots,
+            commands::snapshots::create_snapshot,
+            commands::snapshots::restore_snapshot,
+            commands::snapshots::delete_snapshot,
+            commands::settings::get_bootstrap,
+            commands::settings::get_settings,
+            commands::settings::save_settings,
+            commands::settings::reveal_data_folder,
+            commands::ai::get_characters_page,
+            commands::ai::get_plot_page,
+            commands::ai::get_whatsnext_page,
+            commands::ai::start_characters_run,
+            commands::ai::start_plot_run,
+            commands::ai::start_whatsnext_run,
+            commands::ai::get_run,
+            commands::chat::get_chat_page,
+            commands::chat::get_chat_transcript,
+            commands::chat::create_chat,
+            commands::chat::delete_chat,
+            commands::chat::send_chat_message,
+            commands::chat::edit_chat_message,
+        ])
+        .run(tauri::generate_context!())
+        .expect("error while running tauri application");
+}
+
+#[allow(dead_code)]
+fn _keep_arc(_: Arc<()>) {}
