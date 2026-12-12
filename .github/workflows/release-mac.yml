@@ -59,11 +59,12 @@ jobs:
           generate_release_notes: true
           fail_on_unmatched_files: true
           body: |
-            Apple Silicon (macOS) build, ad-hoc signed and not notarized. If macOS
-            refuses to open it (“could not verify … is free of malware”), clear the
-            quarantine flag:
+            Apple Silicon (macOS) build, ad-hoc signed and not notarized. Open
+            the `.dmg` and drag **Writer** into your Applications folder. If
+            macOS refuses to open it (“could not verify … is free of malware”),
+            clear the quarantine flag:
 
             ```sh
             xattr -dr com.apple.quarantine /Applications/Writer.app
             ```
-          files: release/Writer.app.tar.gz
+          files: release/*.dmg

@@ -51,7 +51,7 @@ jobs:
       - name: Install frontend dependencies
         run: npm ci
 
-      - name: Build Writer.app (ad-hoc signed)
+      - name: Build Writer.dmg (ad-hoc signed)
         uses: tauri-apps/tauri-action@1deb371b0cd8bd54025b384f1cd735e725c4060f # action-v1.0.0
         env:
           # Ad-hoc signing: no Apple Developer account or notarization needed.
@@ -59,15 +59,13 @@ jobs:
           # xattr -dr com.apple.quarantine /Applications/Writer.app
           APPLE_SIGNING_IDENTITY: "-"
         with:
-          args: "--target aarch64-apple-darwin --bundles app"
-
-      - name: Package app bundle
-        run: |
-          cd src-tauri/target/aarch64-apple-darwin/release/bundle/macos
-          tar -czf Writer.app.tar.gz Writer.app
+          # Tauri builds the .app first, then wraps it in a drag-to-Applications
+          # .dmg. GitHub Actions sets CI=true, so the DMG bundler skips the
+          # Finder AppleScript that needs a GUI session.
+          args: "--target aarch64-apple-darwin --bundles dmg"
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: Writer-macos-arm64
-          path: src-tauri/target/aarch64-apple-darwin/release/bundle/macos/Writer.app.tar.gz
+          path: src-tauri/target/aarch64-apple-darwin/release/bundle/dmg/*.dmg
           archive: false

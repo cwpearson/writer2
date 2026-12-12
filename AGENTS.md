@@ -189,16 +189,17 @@ directory. On macOS:
 
 ## Packaging and CI
 
-`.github/workflows/build-mac.yml` builds an Apple Silicon `Writer.app` on a
-GitHub macOS runner, ad-hoc signs it (`APPLE_SIGNING_IDENTITY: "-"`), packages
-it with `tar`, and uploads `Writer-macos-arm64`. It runs on pushes to `master`
-and manual dispatch, and is also called as a reusable workflow so the release
-path shares one build definition.
+`.github/workflows/build-mac.yml` builds an Apple Silicon `Writer.app` and
+`Writer.dmg` on a GitHub macOS runner, ad-hoc signs it
+(`APPLE_SIGNING_IDENTITY: "-"`), and uploads the `.dmg` as
+`Writer-macos-arm64`. It runs on pushes to `master` and manual dispatch, and is
+also called as a reusable workflow so the release path shares one build
+definition.
 
 `.github/workflows/release-mac.yml` runs on `v*` tags (or manual dispatch with
 an existing tag). It calls `build-mac.yml`, verifies the tag equals
-`v<tauri.conf.json version>`, and publishes a GitHub Release with
-`Writer.app.tar.gz` attached. Bump `version` in `package.json`,
+`v<tauri.conf.json version>`, and publishes a GitHub Release with the `.dmg`
+attached. Bump `version` in `package.json`,
 `src-tauri/tauri.conf.json`, and `src-tauri/Cargo.toml` (the runtime version
 shown in Settings and the About panel comes from `CARGO_PKG_VERSION`) before
 tagging.
