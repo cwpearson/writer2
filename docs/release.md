@@ -40,17 +40,18 @@ The bundle lands at
 
 ## CI workflows
 
-`.github/workflows/build-mac.yml` builds an Apple Silicon `Writer.app` and
-`Writer.dmg` on a GitHub macOS runner, ad-hoc signs it
-(`APPLE_SIGNING_IDENTITY: "-"`), and uploads the `.dmg` as
+`.github/workflows/build-mac.yml` builds an Apple Silicon `Writer.app` and a
+versioned `Writer_<version>_aarch64.dmg` on a GitHub macOS runner, ad-hoc signs
+it (`APPLE_SIGNING_IDENTITY: "-"`), and uploads the `.dmg` as
 `Writer-macos-arm64`. It runs on pushes to `master` and manual dispatch, and is
 also called as a reusable workflow so the release path shares one build
 definition. Doc-only changes (`README.md`, `AGENTS.md`, `docs/**`) are skipped.
 
 `.github/workflows/release-mac.yml` runs on `v*` tags (or manual dispatch with
 an existing tag). It calls `build-mac.yml`, verifies the tag equals
-`v<tauri.conf.json version>`, and publishes a GitHub Release with `Writer.dmg`
-attached.
+`v<tauri.conf.json version>`, and publishes a GitHub Release with the `.dmg`
+attached as `Writer-<version>-aarch64.dmg`. The bundle inside is always
+`Writer.app`.
 
 The workflows expect the repository root to be this project (where
 `package.json` and `src-tauri/` live). The upload step must leave `archive` at

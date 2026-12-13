@@ -54,7 +54,7 @@ jobs:
       - name: Install frontend dependencies
         run: npm ci
 
-      - name: Build Writer.dmg (ad-hoc signed)
+      - name: Build Writer.app and Writer.dmg (ad-hoc signed)
         uses: tauri-apps/tauri-action@1deb371b0cd8bd54025b384f1cd735e725c4060f # action-v1.0.0
         env:
           # Ad-hoc signing: no Apple Developer account or notarization needed.

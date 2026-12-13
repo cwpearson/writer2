@@ -4,11 +4,10 @@ A desktop writing app built with Tauri 2, Rust, SQLite, and vanilla TypeScript.
 
 ## Download
 
-Grab the newest build from the **[latest release](https://github.com/cwpearson/writer2/releases/latest)**, or download
-[`Writer.dmg`](https://github.com/cwpearson/writer2/releases/latest/download/Writer.dmg)
-directly (Apple Silicon).
+Grab the newest build from the **[latest release](https://github.com/cwpearson/writer2/releases/latest)**
+(Apple Silicon). The `.dmg` is versioned, e.g. `Writer-2.0.2-aarch64.dmg`.
 
-Double-click `Writer.dmg` and drag **Writer** into your Applications folder.
+Double-click the downloaded `.dmg` and drag **Writer** into your Applications folder.
 The app is ad-hoc signed and not notarized, so on first launch macOS says
 “Apple could not verify that ‘Writer’ is free of malware” and offers only
 *Move to Trash* / *Done*. Since macOS 15 there is no right-click → *Open*
@@ -50,14 +49,14 @@ Signed release builds, version bumps, and publishing are covered in
 
 ## Features
 
-- Stories, scenes, Quill rich-text editor, notes, autosave, and image uploads
+- Stories, scenes, Quill rich-text editor, notes, autosave, and inline images
 - Scene and story trash with restore/permanent delete
 - Restorable snapshots, including image copies
 - Optional AI workflows through OpenRouter:
   - Grounded character sketches
   - Per-scene plot summaries
   - What's Next suggestions
-  - Streaming, tool-enabled chat that can edit scenes
+  - Agentic tool-enabled chat about the story
 
 AI is disabled until an OpenRouter API key is entered in Settings. Only AI
 requests leave the machine; writing data and media remain local.

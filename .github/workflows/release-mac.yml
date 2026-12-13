@@ -42,6 +42,7 @@ jobs:
           path: release
 
       - name: Verify tag matches app version
+        id: version
         env:
           TAG: ${{ inputs.tag || github.ref_name }}
         run: |
@@ -50,11 +51,17 @@ jobs:
             echo "::error::Tag $TAG does not match app version v$version in src-tauri/tauri.conf.json"
             exit 1
           fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
 
-      # Tauri names the bundle Writer_<version>_<arch>.dmg. Rename it so
-      # /releases/latest/download/Writer.dmg stays a stable link.
-      - name: Rename DMG for a stable download URL
-        run: mv release/*.dmg release/Writer.dmg
+      # Tauri names the bundle Writer_<version>_<arch>.dmg. Publish it under a
+      # predictable versioned name so downloads of different releases never
+      # look alike; the .app inside stays Writer.app.
+      - name: Name the DMG after the app version
+        id: dmg
+        run: |
+          dmg="release/Writer-${{ steps.version.outputs.version }}-aarch64.dmg"
+          mv release/*.dmg "$dmg"
+          echo "path=$dmg" >> "$GITHUB_OUTPUT"
 
       - name: Create GitHub release
         uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60 # v3.0.5
@@ -72,4 +79,4 @@ jobs:
             ```sh
             xattr -dr com.apple.quarantine /Applications/Writer.app
             ```
-          files: release/Writer.dmg
+          files: ${{ steps.dmg.outputs.path }}
