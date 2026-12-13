@@ -7,6 +7,7 @@ on:
     paths-ignore:
       - README.md
       - AGENTS.md
+      - docs/**
   # Called by release-mac.yml so the release build never duplicates these steps.
   workflow_call:
     inputs:

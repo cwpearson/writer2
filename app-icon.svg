@@ -1,0 +1,81 @@
+<svg xmlns="http://www.w3.org/2000/svg"
+     width="1024" height="1024" viewBox="0 0 1024 1024"
+     role="img" aria-labelledby="title">
+  <title id="title">Writing app icon — parchment scroll and quill</title>
+
+  <defs>
+    <linearGradient id="tile" x1="0" y1="0" x2="1" y2="1">
+      <stop stop-color="#253B48"/>
+      <stop offset="1" stop-color="#121E29"/>
+    </linearGradient>
+    <linearGradient id="paper" x1="0" y1="0" x2="1" y2="0">
+      <stop stop-color="#F6D79F"/>
+      <stop offset=".24" stop-color="#FFF0CD"/>
+      <stop offset="1" stop-color="#F2D39A"/>
+    </linearGradient>
+    <linearGradient id="roll" x1="0" y1="0" x2="0" y2="1">
+      <stop stop-color="#FFF1CF"/>
+      <stop offset=".48" stop-color="#F8DDA9"/>
+      <stop offset="1" stop-color="#DDB57C"/>
+    </linearGradient>
+    <linearGradient id="feather" x1="0" y1="1" x2="1" y2="0">
+      <stop stop-color="#398D80"/>
+      <stop offset="1" stop-color="#9AE2C9"/>
+    </linearGradient>
+  </defs>
+
+  <g id="background">
+    <rect x="64" y="64" width="896" height="896" rx="204"
+          fill="url(#tile)"/>
+  </g>
+
+  <g id="scroll">
+    <!-- The sheet sits behind the two rolls. -->
+    <path d="M324 318H683Q662 399 674 505Q687 614 661 705
+             H304Q328 614 314 508Q300 403 324 318Z"
+          fill="url(#paper)"/>
+
+    <g id="writing" fill="none" stroke="#AC7847" stroke-opacity=".55"
+       stroke-width="12" stroke-linecap="round">
+      <path d="M373 450H515"/>
+      <path d="M375 500H474"/>
+    </g>
+
+    <g id="top-roll">
+      <path d="M300 267H680C702 267 717 285 717 310
+               S702 353 680 353H300C278 353 263 335 263 310
+               S278 267 300 267Z"
+            fill="url(#roll)"/>
+      <ellipse cx="680" cy="310" rx="36" ry="43" fill="#CCA06A"/>
+      <ellipse cx="680" cy="310" rx="19" ry="25" fill="#9E7148"/>
+      <ellipse cx="676" cy="306" rx="11" ry="15" fill="#B98956"/>
+    </g>
+
+    <g id="bottom-roll">
+      <path d="M286 674H664C686 674 701 692 701 717
+               S686 760 664 760H286C264 760 249 742 249 717
+               S264 674 286 674Z"
+            fill="url(#roll)"/>
+      <ellipse cx="664" cy="717" rx="36" ry="43" fill="#CCA06A"/>
+      <ellipse cx="664" cy="717" rx="19" ry="25" fill="#9E7148"/>
+      <ellipse cx="660" cy="713" rx="11" ry="15" fill="#B98956"/>
+    </g>
+  </g>
+
+  <g id="quill" stroke-linecap="round" stroke-linejoin="round">
+    <!-- The shaft extends past the feather to form the nib. -->
+    <path d="M455 657Q493 611 539 561"
+          fill="none" stroke="#234E4B" stroke-width="14"/>
+
+    <path d="M511 590
+             C504 533 520 477 557 426
+             C609 355 694 301 794 281
+             C780 333 757 381 726 422
+             L679 445L706 449
+             C652 510 589 555 511 590Z"
+          fill="url(#feather)" stroke="#234E4B" stroke-width="8"/>
+
+    <path d="M511 590Q609 463 751 325"
+          fill="none" stroke="#234E4B" stroke-width="9"/>
+  </g>
+</svg>

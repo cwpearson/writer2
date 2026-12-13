@@ -45,6 +45,9 @@ Use **Settings → Reveal data folder** to open it.
 npm run tauri build
 ```
 
+Signed release builds, version bumps, and publishing are covered in
+[docs/release.md](docs/release.md).
+
 ## Features
 
 - Stories, scenes, Quill rich-text editor, notes, autosave, and image uploads
@@ -59,42 +62,7 @@ npm run tauri build
 AI is disabled until an OpenRouter API key is entered in Settings. Only AI
 requests leave the machine; writing data and media remain local.
 
-## CI
-
-`.github/workflows/build-mac.yml` builds an Apple Silicon `Writer.app` on a
-GitHub-hosted macOS runner and uploads it as `Writer-macos-arm64`. The bundle is
-ad-hoc signed (`APPLE_SIGNING_IDENTITY: "-"`), so no Apple account is required;
-first launch on another Mac needs `xattr -dr com.apple.quarantine Writer.app`
-after downloading (see [Download](#download)).
-
-## Releases
-
-Pushing a `v*` tag (for example `v2.0.0`) runs
-`.github/workflows/release-mac.yml`, which builds the same app bundle and
-publishes a GitHub Release with `Writer.dmg` attached.
-
-Bump the version in all three places and keep them identical:
-
-1. `package.json` — the npm package version.
-2. `src-tauri/tauri.conf.json` — the bundle version; the release workflow
-   rejects a tag that is not `v<this version>`.
-3. `src-tauri/Cargo.toml` — the Rust package version. The app reads it at
-   compile time (`CARGO_PKG_VERSION`), so this is what **Settings** and the
-   macOS **About** panel display. Forgetting it ships a build whose UI shows
-   the previous version even though the bundle and tag are correct.
-
-Then let Cargo update `src-tauri/Cargo.lock`, commit the version bump, and tag:
-
-```sh
-cd src-tauri && cargo check && cd ..
-git add package.json src-tauri/tauri.conf.json src-tauri/Cargo.toml src-tauri/Cargo.lock
-git commit -m "Release v2.0.0"
-git tag v2.0.0
-git push origin master
-git push origin v2.0.0
-```
-
 ## Notes
 
 - The OS user account protects the local data.
-- External assets are bundled locally (Quill, resize module, CSS, favicon).
+- External assets are bundled locally (Quill, resize module, CSS).

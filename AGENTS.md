@@ -25,15 +25,8 @@ cargo fmt --check
 cargo clippy --all-targets
 ```
 
-Release build (Apple Silicon):
-
-```sh
-APPLE_SIGNING_IDENTITY="-" npm run tauri build -- \
-  --target aarch64-apple-darwin --bundles app
-```
-
-The bundle lands at
-`src-tauri/target/aarch64-apple-darwin/release/bundle/macos/Writer.app`.
+Release and packaging steps (signed local build, version bumps, CI workflows)
+live in [docs/release.md](docs/release.md).
 
 ## Layout
 
@@ -97,8 +90,8 @@ directory. On macOS:
 - **Quill images:** stock Quill sanitizes image URLs to `http`, `https`, and
   `data`, which rejects the custom media scheme. `src/pages/story.ts` registers
   a `LocalImage` blot allowing `writer-media://`. Keep that override.
-- **Local assets only:** Quill, its resize module, CSS, and the favicon are
-  bundled through npm/Vite. Do not reintroduce CDN links.
+- **Local assets only:** Quill, its resize module, and CSS are bundled through
+  npm/Vite. Do not reintroduce CDN links.
 - **Routing:** the app uses hash routes (`#/stories/1/scene/2`) so it works
   under Tauri's production asset protocol. Navigate with `navigate()` or by
   setting `location.hash`; direct history API paths are avoided.
@@ -188,25 +181,5 @@ directory. On macOS:
 
 ## Packaging and CI
 
-`.github/workflows/build-mac.yml` builds an Apple Silicon `Writer.app` and
-`Writer.dmg` on a GitHub macOS runner, ad-hoc signs it
-(`APPLE_SIGNING_IDENTITY: "-"`), and uploads the `.dmg` as
-`Writer-macos-arm64`. It runs on pushes to `master` and manual dispatch, and is
-also called as a reusable workflow so the release path shares one build
-definition.
-
-`.github/workflows/release-mac.yml` runs on `v*` tags (or manual dispatch with
-an existing tag). It calls `build-mac.yml`, verifies the tag equals
-`v<tauri.conf.json version>`, and publishes a GitHub Release with the `.dmg`
-attached. Bump `version` in `package.json`,
-`src-tauri/tauri.conf.json`, and `src-tauri/Cargo.toml` (the runtime version
-shown in Settings and the About panel comes from `CARGO_PKG_VERSION`) before
-tagging.
-
-The workflows expect the repository root to be this project (where
-`package.json` and `src-tauri/` live). The upload step must leave
-`archive` at its default: with `archive: false`, upload-artifact names the
-artifact after the uploaded file and ignores `name`, so the release job's
-download by name fails. Note that a tag-triggered run uses the workflow files
-as of that tag; use `workflow_dispatch` on `master` to release an older tag
-with the current workflow.
+Release builds, version bumps, and the `build-mac.yml` / `release-mac.yml`
+workflows are documented in [docs/release.md](docs/release.md).
