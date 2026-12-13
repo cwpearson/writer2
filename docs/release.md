@@ -17,11 +17,13 @@ Bump the version in all three places and keep them identical:
    macOS **About** panel display. Forgetting it ships a build whose UI shows
    the previous version even though the bundle and tag are correct.
 
-Then let Cargo update `src-tauri/Cargo.lock`, commit the version bump, and tag:
+Then let Cargo update `src-tauri/Cargo.lock`, keep the root version in
+`package-lock.json` in step, commit the version bump, and tag:
 
 ```sh
 cd src-tauri && cargo check && cd ..
-git add package.json src-tauri/tauri.conf.json src-tauri/Cargo.toml src-tauri/Cargo.lock
+git add package.json package-lock.json src-tauri/tauri.conf.json \
+  src-tauri/Cargo.toml src-tauri/Cargo.lock
 git commit -m "Release v2.0.0"
 git tag v2.0.0
 git push origin master
