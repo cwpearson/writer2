@@ -42,8 +42,9 @@ export async function renderSettings(
   form.className = "settings-form";
 
   const key = document.createElement("input");
-  key.type = "password";
+  key.type = "text";
   key.autocomplete = "off";
+  key.spellcheck = false;
   key.value = settings.openrouter_api_key;
   key.placeholder = "sk-or-…";
 
