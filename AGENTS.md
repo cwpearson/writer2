@@ -204,5 +204,9 @@ shown in Settings and the About panel comes from `CARGO_PKG_VERSION`) before
 tagging.
 
 The workflows expect the repository root to be this project (where
-`package.json` and `src-tauri/` live). They have not yet been exercised on
-GitHub.
+`package.json` and `src-tauri/` live). The upload step must leave
+`archive` at its default: with `archive: false`, upload-artifact names the
+artifact after the uploaded file and ignores `name`, so the release job's
+download by name fails. Note that a tag-triggered run uses the workflow files
+as of that tag; use `workflow_dispatch` on `master` to release an older tag
+with the current workflow.

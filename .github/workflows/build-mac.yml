@@ -15,8 +15,10 @@ on:
         required: false
         type: string
 
+# Keyed by the ref actually being built: a master push must not cancel an
+# in-flight release build (the caller passes the tag as `inputs.ref`).
 concurrency:
-  group: build-mac-${{ github.ref }}
+  group: build-mac-${{ inputs.ref || github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -64,8 +66,12 @@ jobs:
           # Finder AppleScript that needs a GUI session.
           args: "--target aarch64-apple-darwin --bundles dmg"
 
+      # Keep the artifact zipped (the default) so the stable `name` is used.
+      # With `archive: false` upload-artifact v7 names the artifact after the
+      # file (e.g. Writer_2.0.1_aarch64.dmg) and ignores `name`, which breaks
+      # release-mac.yml's download by name.
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: Writer-macos-arm64
           path: src-tauri/target/aarch64-apple-darwin/release/bundle/dmg/*.dmg
-          archive: false
+          if-no-files-found: error
