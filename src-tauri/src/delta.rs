@@ -169,19 +169,19 @@ fn append_text_op(out: &mut Vec<Value>, text: &str, attrs: Option<Value>) {
     if text.is_empty() {
         return;
     }
-    if let Some(last) = out.last_mut() {
-        if let Some(existing) = last.get("insert").and_then(Value::as_str) {
-            let last_attrs = last.get("attributes");
-            let attrs_match = match (last_attrs, attrs.as_ref()) {
-                (None, None) => true,
-                (Some(a), Some(b)) => a == b,
-                _ => false,
-            };
-            if attrs_match {
-                let merged = format!("{existing}{text}");
-                last["insert"] = Value::String(merged);
-                return;
-            }
+    if let Some(last) = out.last_mut()
+        && let Some(existing) = last.get("insert").and_then(Value::as_str)
+    {
+        let last_attrs = last.get("attributes");
+        let attrs_match = match (last_attrs, attrs.as_ref()) {
+            (None, None) => true,
+            (Some(a), Some(b)) => a == b,
+            _ => false,
+        };
+        if attrs_match {
+            let merged = format!("{existing}{text}");
+            last["insert"] = Value::String(merged);
+            return;
         }
     }
     let mut op = serde_json::Map::new();

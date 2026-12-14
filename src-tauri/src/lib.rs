@@ -112,8 +112,8 @@ pub fn run() {
         })
         .setup(|app| {
             let data_dir = app.path().app_data_dir()?;
-            let paths = config::Paths::resolve(data_dir)
-                .map_err(|err| Box::<dyn std::error::Error>::from(err))?;
+            let paths =
+                config::Paths::resolve(data_dir).map_err(Box::<dyn std::error::Error>::from)?;
             let settings = config::load_settings(&paths.config_path);
             let conn = db::open(&paths.db_path, &paths.media_dir)
                 .map_err(|err| Box::<dyn std::error::Error>::from(err.to_string()))?;

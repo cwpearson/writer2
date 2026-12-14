@@ -487,10 +487,10 @@ fn list_claims(ctx: &mut ToolCtx, raw: &str) -> Result<Value, String> {
     let mut resolver = StatusResolver::new(&conn, ctx.story_id);
     let mut out = Vec::new();
     for record in &claims {
-        if let Some(character_id) = args.character_id {
-            if record.claim.character_id != character_id {
-                continue;
-            }
+        if let Some(character_id) = args.character_id
+            && record.claim.character_id != character_id
+        {
+            continue;
         }
         if !args.field.is_empty() && record.claim.field != args.field {
             continue;
@@ -957,10 +957,10 @@ fn set_character_field(ctx: &mut ToolCtx, raw: &str) -> Result<Value, String> {
         let kind = normalize_kind(&input.kind)?;
         let sources = resolve_sources(&conn, ctx.story_id, &input.sources)?;
         let mut position = index as i64 + 1;
-        if let Some(requested) = input.position {
-            if requested > 0 {
-                position = requested;
-            }
+        if let Some(requested) = input.position
+            && requested > 0
+        {
+            position = requested;
         }
         prepared.push(Prepared {
             kind,

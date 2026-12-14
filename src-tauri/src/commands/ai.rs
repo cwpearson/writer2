@@ -160,14 +160,14 @@ fn characters_view(
         }
         let mut fields = Vec::new();
         for field in CLAIM_FIELDS {
-            if let Some((_, claims)) = by_field.iter().find(|(name, _)| name == field) {
-                if !claims.is_empty() {
-                    fields.push(CharacterFieldView {
-                        field: field.to_string(),
-                        label: field_label(field),
-                        claims: claims.clone(),
-                    });
-                }
+            if let Some((_, claims)) = by_field.iter().find(|(name, _)| name == field)
+                && !claims.is_empty()
+            {
+                fields.push(CharacterFieldView {
+                    field: field.to_string(),
+                    label: field_label(field),
+                    claims: claims.clone(),
+                });
             }
         }
         let statuses: Vec<String> = fields

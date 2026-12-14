@@ -11,7 +11,7 @@ fn changed_since(updated_at: &str, since: Option<chrono::DateTime<chrono::Utc>>)
     let Some(since) = since else {
         return true;
     };
-    super::parse_time(updated_at).map_or(true, |value| value > since)
+    super::parse_time(updated_at).is_none_or(|value| value > since)
 }
 
 fn last_run(conn: &Connection, table: &str, story_id: i64) -> Result<Option<String>, String> {
@@ -52,10 +52,10 @@ fn story_overview(ctx: &mut ToolCtx, _raw: &str) -> Result<Value, String> {
     }
     for claim in &claims {
         let status = resolver.claim_status(&claim.sources);
-        if let Some(value) = counts.get_mut(&status) {
-            if let Some(number) = value.as_i64() {
-                *value = json!(number + 1);
-            }
+        if let Some(value) = counts.get_mut(&status)
+            && let Some(number) = value.as_i64()
+        {
+            *value = json!(number + 1);
         }
     }
 
@@ -98,10 +98,10 @@ fn story_overview(ctx: &mut ToolCtx, _raw: &str) -> Result<Value, String> {
             None => crate::models::STATUS_UNSOURCED.to_string(),
             Some(summary) => scene_summary_status(scene, Some(summary)),
         };
-        if let Some(value) = summary_counts.get_mut(&status) {
-            if let Some(number) = value.as_i64() {
-                *value = json!(number + 1);
-            }
+        if let Some(value) = summary_counts.get_mut(&status)
+            && let Some(number) = value.as_i64()
+        {
+            *value = json!(number + 1);
         }
     }
 

@@ -93,10 +93,10 @@ pub fn run_harness_messages(
     let mut on_delta = on_delta;
 
     for turn in 0..max_turns.max(0) {
-        if let Some(deadline) = opts.deadline {
-            if Instant::now() >= deadline {
-                return Err("context deadline exceeded".into());
-            }
+        if let Some(deadline) = opts.deadline
+            && Instant::now() >= deadline
+        {
+            return Err("context deadline exceeded".into());
         }
         let compacted = compact_messages(
             client,
@@ -388,10 +388,10 @@ mod tests {
             on_delta: &mut dyn FnMut(&str),
         ) -> Result<ChatResponse, String> {
             let response = self.complete(req)?;
-            if let Some(choice) = response.choices.first() {
-                if !choice.message.content.is_empty() {
-                    on_delta(&choice.message.content);
-                }
+            if let Some(choice) = response.choices.first()
+                && !choice.message.content.is_empty()
+            {
+                on_delta(&choice.message.content);
             }
             Ok(response)
         }

@@ -90,10 +90,10 @@ pub fn get_chat_page(
             .into_iter()
             .map(chat_message_view)
             .collect();
-        if let Some(run) = state.runs.latest_for_chat(chat.id) {
-            if run.status == crate::runs::RUN_QUEUED || run.status == crate::runs::RUN_RUNNING {
-                run_id = Some(run.id);
-            }
+        if let Some(run) = state.runs.latest_for_chat(chat.id)
+            && (run.status == crate::runs::RUN_QUEUED || run.status == crate::runs::RUN_RUNNING)
+        {
+            run_id = Some(run.id);
         }
     }
 

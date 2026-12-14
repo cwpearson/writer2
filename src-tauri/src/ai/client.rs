@@ -217,16 +217,16 @@ impl std::fmt::Display for ApiError {
             ("provider_code", "provider_code"),
             ("type", "error_type"),
         ] {
-            if let Some(value) = self.metadata.get(key).and_then(Value::as_str) {
-                if !value.is_empty() {
-                    parts.push(format!("{label}={value}"));
-                }
+            if let Some(value) = self.metadata.get(key).and_then(Value::as_str)
+                && !value.is_empty()
+            {
+                parts.push(format!("{label}={value}"));
             }
         }
-        if let Some(raw) = self.metadata.get("raw").and_then(Value::as_str) {
-            if !raw.is_empty() {
-                parts.push(format!("raw={}", provider_detail(raw)));
-            }
+        if let Some(raw) = self.metadata.get("raw").and_then(Value::as_str)
+            && !raw.is_empty()
+        {
+            parts.push(format!("raw={}", provider_detail(raw)));
         }
         write!(f, "{}", parts.join(" "))
     }
@@ -240,15 +240,14 @@ fn provider_detail(raw: &str) -> String {
             .get("error")
             .and_then(|error| error.get("message"))
             .and_then(Value::as_str)
+            && !message.is_empty()
         {
-            if !message.is_empty() {
-                return message.to_string();
-            }
+            return message.to_string();
         }
-        if let Some(message) = envelope.get("message").and_then(Value::as_str) {
-            if !message.is_empty() {
-                return message.to_string();
-            }
+        if let Some(message) = envelope.get("message").and_then(Value::as_str)
+            && !message.is_empty()
+        {
+            return message.to_string();
         }
     }
     raw.to_string()
@@ -360,10 +359,10 @@ impl OpenRouterClient {
         let out: ChatResponse =
             serde_json::from_slice(&body).map_err(|err| format!("decode response: {err}"))?;
         if !status.is_success() {
-            if let Some(error) = &out.error {
-                if !error.message.is_empty() {
-                    return Err(error.to_string());
-                }
+            if let Some(error) = &out.error
+                && !error.message.is_empty()
+            {
+                return Err(error.to_string());
             }
             return Err(format!(
                 "status {}: {}",
@@ -371,10 +370,10 @@ impl OpenRouterClient {
                 String::from_utf8_lossy(&body).trim()
             ));
         }
-        if let Some(error) = &out.error {
-            if !error.message.is_empty() {
-                return Err(error.to_string());
-            }
+        if let Some(error) = &out.error
+            && !error.message.is_empty()
+        {
+            return Err(error.to_string());
         }
         Ok(out)
     }
@@ -403,12 +402,11 @@ impl OpenRouterClient {
         let status = response.status();
         if !status.is_success() {
             let body = response.bytes().await.map_err(|err| err.to_string())?;
-            if let Ok(out) = serde_json::from_slice::<ChatResponse>(&body) {
-                if let Some(error) = out.error {
-                    if !error.message.is_empty() {
-                        return Err(error.to_string());
-                    }
-                }
+            if let Ok(out) = serde_json::from_slice::<ChatResponse>(&body)
+                && let Some(error) = out.error
+                && !error.message.is_empty()
+            {
+                return Err(error.to_string());
             }
             return Err(format!(
                 "status {}: {}",
@@ -481,10 +479,10 @@ fn process_stream_line(
     let Ok(chunk) = serde_json::from_str::<ChatStreamChunk>(data) else {
         return Ok(false);
     };
-    if let Some(error) = &chunk.error {
-        if !error.message.is_empty() {
-            return Err(error.to_string());
-        }
+    if let Some(error) = &chunk.error
+        && !error.message.is_empty()
+    {
+        return Err(error.to_string());
     }
     let Some(choice) = chunk.choices.into_iter().next() else {
         return Ok(false);

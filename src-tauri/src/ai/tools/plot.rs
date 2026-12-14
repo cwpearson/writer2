@@ -40,10 +40,10 @@ fn summary_view(scene: &Scene, index: i64, summary: Option<&SceneSummary>) -> Va
     view.insert("label".into(), json!(scene_label(scene)));
     view.insert("version".into(), json!(scene.version));
     view.insert("status".into(), json!(scene_summary_status(scene, summary)));
-    if let Some(row) = summary {
-        if !row.summary.is_empty() {
-            view.insert("summary".into(), json!(row.summary));
-        }
+    if let Some(row) = summary
+        && !row.summary.is_empty()
+    {
+        view.insert("summary".into(), json!(row.summary));
     }
     Value::Object(view)
 }

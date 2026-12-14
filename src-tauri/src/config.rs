@@ -34,68 +34,64 @@ pub fn load_settings(path: &Path) -> Settings {
 }
 
 fn apply_env(settings: &mut Settings) {
-    if let Ok(value) = std::env::var("OPENROUTER_API_KEY") {
-        if !value.trim().is_empty() {
-            settings.openrouter_api_key = value;
-        }
+    if let Ok(value) = std::env::var("OPENROUTER_API_KEY")
+        && !value.trim().is_empty()
+    {
+        settings.openrouter_api_key = value;
     }
-    if let Ok(value) = std::env::var("WRITER_AI_MODEL") {
-        if !value.trim().is_empty() {
-            settings.openrouter_model = value;
-        }
+    if let Ok(value) = std::env::var("WRITER_AI_MODEL")
+        && !value.trim().is_empty()
+    {
+        settings.openrouter_model = value;
     }
-    if let Ok(value) = std::env::var("WRITER_AI_WHATS_NEXT_MODEL") {
-        if !value.trim().is_empty() {
-            settings.whats_next_model = value;
-        }
+    if let Ok(value) = std::env::var("WRITER_AI_WHATS_NEXT_MODEL")
+        && !value.trim().is_empty()
+    {
+        settings.whats_next_model = value;
     }
-    if let Ok(value) = std::env::var("WRITER_AI_CHAT_MODEL") {
-        if !value.trim().is_empty() {
-            settings.chat_model = value;
-        }
+    if let Ok(value) = std::env::var("WRITER_AI_CHAT_MODEL")
+        && !value.trim().is_empty()
+    {
+        settings.chat_model = value;
     }
-    if let Ok(value) = std::env::var("WRITER_AI_REASONING_EFFORT") {
-        if !value.trim().is_empty() {
-            settings.reasoning_effort = value;
-        }
+    if let Ok(value) = std::env::var("WRITER_AI_REASONING_EFFORT")
+        && !value.trim().is_empty()
+    {
+        settings.reasoning_effort = value;
     }
-    if let Ok(value) = std::env::var("WRITER_AI_DATA_COLLECTION") {
-        if !value.trim().is_empty() {
-            settings.data_collection = value;
-        }
+    if let Ok(value) = std::env::var("WRITER_AI_DATA_COLLECTION")
+        && !value.trim().is_empty()
+    {
+        settings.data_collection = value;
     }
-    if let Ok(value) = std::env::var("WRITER_AI_ZDR") {
-        if let Ok(parsed) = value.parse::<bool>() {
-            settings.zdr = parsed;
-        }
+    if let Ok(value) = std::env::var("WRITER_AI_ZDR")
+        && let Ok(parsed) = value.parse::<bool>()
+    {
+        settings.zdr = parsed;
     }
-    if let Ok(value) = std::env::var("WRITER_AI_MAX_TURNS") {
-        if let Ok(parsed) = value.parse::<i64>() {
-            if parsed > 0 {
-                settings.max_turns = parsed;
-            }
-        }
+    if let Ok(value) = std::env::var("WRITER_AI_MAX_TURNS")
+        && let Ok(parsed) = value.parse::<i64>()
+        && parsed > 0
+    {
+        settings.max_turns = parsed;
     }
-    if let Ok(value) = std::env::var("WRITER_AI_CHAT_MAX_TURNS") {
-        if let Ok(parsed) = value.parse::<i64>() {
-            if parsed > 0 {
-                settings.chat_max_turns = parsed;
-            }
-        }
+    if let Ok(value) = std::env::var("WRITER_AI_CHAT_MAX_TURNS")
+        && let Ok(parsed) = value.parse::<i64>()
+        && parsed > 0
+    {
+        settings.chat_max_turns = parsed;
     }
-    if let Ok(value) = std::env::var("WRITER_AI_TURNS_PER_SCENE") {
-        if let Ok(parsed) = value.parse::<i64>() {
-            if parsed > 0 {
-                settings.turns_per_scene = parsed;
-            }
-        }
+    if let Ok(value) = std::env::var("WRITER_AI_TURNS_PER_SCENE")
+        && let Ok(parsed) = value.parse::<i64>()
+        && parsed > 0
+    {
+        settings.turns_per_scene = parsed;
     }
-    if let Ok(value) = std::env::var("WRITER_AI_TIMEOUT_SECONDS") {
-        if let Ok(parsed) = value.parse::<i64>() {
-            if parsed > 0 {
-                settings.request_timeout_seconds = parsed;
-            }
-        }
+    if let Ok(value) = std::env::var("WRITER_AI_TIMEOUT_SECONDS")
+        && let Ok(parsed) = value.parse::<i64>()
+        && parsed > 0
+    {
+        settings.request_timeout_seconds = parsed;
     }
 }
 
