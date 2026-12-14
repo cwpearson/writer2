@@ -12,6 +12,8 @@ import type {
   Run,
   RunEvent,
   SaveSceneResponse,
+  SaveScenesResponse,
+  SceneSaveInput,
   Settings,
   Snapshot,
   SnapshotsPage,
@@ -55,6 +57,8 @@ export const api = {
       delta: JSON.stringify(delta),
       notesDelta: JSON.stringify(notesDelta),
     }),
+  saveScenes: (storyId: number, scenes: SceneSaveInput[]) =>
+    call<SaveScenesResponse>("save_scenes", { storyId, scenes }),
   trashScene: (storyId: number, sceneId: number) =>
     call<{ replacement_id: number }>("trash_scene", { storyId, sceneId }),
   restoreScene: (storyId: number, sceneId: number) =>
@@ -122,6 +126,9 @@ export const api = {
   saveSettings: (settings: Settings) =>
     call<Settings>("save_settings", { settings }),
   revealDataFolder: () => call<void>("reveal_data_folder"),
+
+  quitApp: () => call<void>("quit_app"),
+  cancelQuit: () => call<void>("cancel_quit"),
 };
 
 export async function listenRuns(

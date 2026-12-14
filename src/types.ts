@@ -200,6 +200,24 @@ export interface SaveSceneResponse {
   word_count: number;
 }
 
+export interface SceneSaveInput {
+  sceneId: number;
+  delta: string;
+  notesDelta: string;
+}
+
+export interface SavedScene {
+  scene_id: number;
+  version: number;
+  updated_at: string;
+  word_count: number;
+  summary: string;
+}
+
+export interface SaveScenesResponse {
+  scenes: SavedScene[];
+}
+
 export interface UploadResponse {
   id: number;
   url: string;

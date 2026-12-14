@@ -10,8 +10,53 @@ mod status;
 mod version;
 
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 
-use tauri::Manager;
+use tauri::{Emitter, Manager};
+
+/// Coordinates the async quit handshake with the frontend so pending editor
+/// changes can be flushed before the process exits.
+#[derive(Default)]
+struct QuitState {
+    /// Set once the frontend has flushed and called `quit_app`.
+    allowed: AtomicBool,
+    /// Set on the first quit request; a second request while the frontend is
+    /// still saving is allowed through so the user can never get stuck.
+    requested: AtomicBool,
+}
+
+#[tauri::command]
+fn quit_app(app: tauri::AppHandle) {
+    app.state::<QuitState>()
+        .allowed
+        .store(true, Ordering::SeqCst);
+    app.exit(0);
+}
+
+#[tauri::command]
+fn cancel_quit(app: tauri::AppHandle) {
+    app.state::<QuitState>()
+        .requested
+        .store(false, Ordering::SeqCst);
+}
+
+/// Returns true when the exit/close should be prevented so the frontend can
+/// flush pending edits first.
+fn should_prevent_quit(app: &tauri::AppHandle) -> bool {
+    let state = app.state::<QuitState>();
+    if state.allowed.load(Ordering::SeqCst) {
+        return false;
+    }
+    if state.requested.swap(true, Ordering::SeqCst) {
+        // Second request while saving: let it through so the user is not stuck.
+        return false;
+    }
+    if app.emit("quit-requested", ()).is_err() {
+        state.requested.store(false, Ordering::SeqCst);
+        return false;
+    }
+    true
+}
 
 fn media_response(state: &state::AppState, uri_path: &str) -> tauri::http::Response<Vec<u8>> {
     use tauri::http::{Response, StatusCode, header};
@@ -49,9 +94,18 @@ fn media_response(state: &state::AppState, uri_path: &str) -> tauri::http::Respo
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    tauri::Builder::default()
+    let app = tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
+        .manage(QuitState::default())
+        .on_window_event(|window, event| {
+            let tauri::WindowEvent::CloseRequested { api, .. } = event else {
+                return;
+            };
+            if should_prevent_quit(window.app_handle()) {
+                api.prevent_close();
+            }
+        })
         .register_uri_scheme_protocol("writer-media", |ctx, request| {
             let state = ctx.app_handle().state::<state::AppState>();
             media_response(&state, request.uri().path())
@@ -82,6 +136,7 @@ pub fn run() {
             commands::scenes::create_scene,
             commands::scenes::reorder_scenes,
             commands::scenes::save_scene,
+            commands::scenes::save_scenes,
             commands::scenes::trash_scene,
             commands::scenes::restore_scene,
             commands::scenes::delete_scene_forever,
@@ -108,9 +163,20 @@ pub fn run() {
             commands::chat::delete_chat,
             commands::chat::send_chat_message,
             commands::chat::edit_chat_message,
+            quit_app,
+            cancel_quit,
         ])
-        .run(tauri::generate_context!())
-        .expect("error while running tauri application");
+        .build(tauri::generate_context!())
+        .expect("error while building tauri application");
+
+    app.run(|app_handle, event| {
+        let tauri::RunEvent::ExitRequested { api, .. } = event else {
+            return;
+        };
+        if should_prevent_quit(app_handle) {
+            api.prevent_exit();
+        }
+    });
 }
 
 #[cfg(target_os = "macos")]
