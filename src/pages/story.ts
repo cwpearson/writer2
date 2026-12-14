@@ -23,7 +23,22 @@ class LocalImage extends StockImage {
 Quill.register("formats/image", LocalImage, true);
 
 const TEXT_SIZE_KEY = "writer.mainEditorFontSize";
+const SCENES_VISIBLE_KEY = "writer.showScenes";
+const NOTES_VISIBLE_KEY = "writer.showNotes";
 const LAST_SCENE_PREFIX = "writer.lastScene.";
+
+function readPaneVisible(key: string, fallback: boolean): boolean {
+  const value = localStorage.getItem(key);
+  return value === null ? fallback : value === "1";
+}
+
+function rememberPaneVisible(key: string, visible: boolean): void {
+  try {
+    localStorage.setItem(key, visible ? "1" : "0");
+  } catch {
+    // Pane visibility is a convenience; the editor still works without storage.
+  }
+}
 
 function readLastScene(storyId: number): number | undefined {
   const value = Number(localStorage.getItem(`${LAST_SCENE_PREFIX}${storyId}`));
@@ -259,10 +274,8 @@ export async function renderStory(
 
     const toggleScenes = document.createElement("button");
     toggleScenes.type = "button";
-    toggleScenes.textContent = "Hide scenes";
     const toggleNotes = document.createElement("button");
     toggleNotes.type = "button";
-    toggleNotes.textContent = "Show notes";
     const paneControls = document.createElement("div");
     paneControls.className = "pane-controls";
     paneControls.setAttribute("aria-label", "Editor panes");
@@ -292,15 +305,42 @@ export async function renderStory(
     );
     fragment.append(workspace);
 
-    const toggle = (button: HTMLButtonElement, hiddenClass: string, hideLabel: string, showLabel: string) => {
+    const toggle = (
+      button: HTMLButtonElement,
+      hiddenClass: string,
+      storageKey: string,
+      initiallyVisible: boolean,
+      hideLabel: string,
+      showLabel: string,
+    ) => {
+      const apply = (visible: boolean) => {
+        workspace.classList.toggle(hiddenClass, !visible);
+        button.setAttribute("aria-expanded", String(visible));
+        button.textContent = visible ? hideLabel : showLabel;
+      };
+      apply(initiallyVisible);
       button.onclick = () => {
-        const hidden = workspace.classList.toggle(hiddenClass);
-        button.setAttribute("aria-expanded", String(!hidden));
-        button.textContent = hidden ? showLabel : hideLabel;
+        const visible = workspace.classList.contains(hiddenClass);
+        apply(visible);
+        rememberPaneVisible(storageKey, visible);
       };
     };
-    toggle(toggleScenes, "scenes-hidden", "Hide scenes", "Show scenes");
-    toggle(toggleNotes, "notes-hidden", "Hide notes", "Show notes");
+    toggle(
+      toggleScenes,
+      "scenes-hidden",
+      SCENES_VISIBLE_KEY,
+      readPaneVisible(SCENES_VISIBLE_KEY, true),
+      "Hide scenes",
+      "Show scenes",
+    );
+    toggle(
+      toggleNotes,
+      "notes-hidden",
+      NOTES_VISIBLE_KEY,
+      readPaneVisible(NOTES_VISIBLE_KEY, false),
+      "Hide notes",
+      "Show notes",
+    );
 
     const bodyElement = workspace.querySelector<HTMLElement>("#body-editor")!;
     const notesElement = workspace.querySelector<HTMLElement>("#notes-editor")!;
