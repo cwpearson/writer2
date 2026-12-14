@@ -166,8 +166,10 @@ directory. On macOS:
 ## Verification
 
 - Run `cargo test` and `npm run build` after changes.
-- `cargo fmt --check` should pass; clippy warnings are currently acceptable but
-  avoid adding errors.
+- `cargo fmt --check` must pass, and `cargo clippy --all-targets` must be clean
+  (zero warnings) — this is mandatory.
+- Do not disable lints (for example `#[allow(...)]` attributes or config
+  changes) without explicit user permission; fix the warning instead.
 - Manual smoke test:
   1. Create a story, type, wait for **Saved**.
   2. Add/reorder/trash/restore scenes.
