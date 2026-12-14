@@ -226,3 +226,8 @@ export interface UploadResponse {
 export interface StartRunResponse {
   run_id: string;
 }
+
+export interface ExportDataResponse {
+  path: string;
+  bytes: number;
+}

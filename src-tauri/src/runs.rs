@@ -123,6 +123,20 @@ impl RunRegistry {
             .cloned()
     }
 
+    pub fn has_active(&self) -> bool {
+        let inner = self.inner.lock().unwrap();
+        inner
+            .runs
+            .values()
+            .any(|run| run.status == RUN_QUEUED || run.status == RUN_RUNNING)
+    }
+
+    pub fn clear(&self) {
+        let mut inner = self.inner.lock().unwrap();
+        inner.runs.clear();
+        inner.order.clear();
+    }
+
     pub fn active_for_chat(&self, chat_id: i64) -> bool {
         let inner = self.inner.lock().unwrap();
         inner.runs.values().any(|run| {

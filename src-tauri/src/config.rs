@@ -97,8 +97,12 @@ fn apply_env(settings: &mut Settings) {
 
 pub fn save_settings(path: &Path, settings: &Settings) -> std::io::Result<()> {
     let encoded = serde_json::to_vec_pretty(settings)?;
+    write_private(path, &encoded)
+}
+
+pub fn write_private(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
     let tmp = path.with_extension("json.tmp");
-    fs::write(&tmp, encoded)?;
+    fs::write(&tmp, bytes)?;
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;

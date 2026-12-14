@@ -7,6 +7,7 @@ import type {
   ChatTranscript,
   CreateStoryResponse,
   EditorPage,
+  ExportDataResponse,
   HomePage,
   PlotPage,
   Run,
@@ -126,6 +127,9 @@ export const api = {
   saveSettings: (settings: Settings) =>
     call<Settings>("save_settings", { settings }),
   revealDataFolder: () => call<void>("reveal_data_folder"),
+  exportData: (destination: string) =>
+    call<ExportDataResponse>("export_data", { destination }),
+  importData: (source: string) => call<void>("import_data", { source }),
 
   quitApp: () => call<void>("quit_app"),
   cancelQuit: () => call<void>("cancel_quit"),

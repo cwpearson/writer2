@@ -1,5 +1,6 @@
 pub mod ai;
 pub mod chat;
+pub mod data;
 pub mod media;
 pub mod scenes;
 pub mod settings;

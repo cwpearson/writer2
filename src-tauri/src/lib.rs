@@ -150,6 +150,8 @@ pub fn run() {
             commands::settings::get_settings,
             commands::settings::save_settings,
             commands::settings::reveal_data_folder,
+            commands::data::export_data,
+            commands::data::import_data,
             commands::ai::get_characters_page,
             commands::ai::get_plot_page,
             commands::ai::get_whatsnext_page,

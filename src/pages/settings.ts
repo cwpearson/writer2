@@ -1,8 +1,27 @@
+import { open, save as saveDialog } from "@tauri-apps/plugin-dialog";
 import { api, errorMessage } from "../api";
 import type { AppContext } from "../main";
 import { createNav } from "../components/nav";
 import type { Settings } from "../types";
-import { showAlert } from "../components/dialogs";
+import { askConfirm, showAlert } from "../components/dialogs";
+
+function exportFilename(): string {
+  const now = new Date();
+  const pad = (value: number) => String(value).padStart(2, "0");
+  return `writer2-${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}-export.zip`;
+}
+
+function formatBytes(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`;
+  const units = ["KB", "MB", "GB"];
+  let value = bytes / 1024;
+  let unit = 0;
+  while (value >= 1024 && unit < units.length - 1) {
+    value /= 1024;
+    unit++;
+  }
+  return `${value >= 10 ? value.toFixed(0) : value.toFixed(1)} ${units[unit]}`;
+}
 
 function field(
   labelText: string,
@@ -126,7 +145,79 @@ export async function renderSettings(
   };
   const status = document.createElement("span");
   status.setAttribute("role", "status");
-  actions.append(save, reveal, status);
+
+  const exportData = document.createElement("button");
+  exportData.type = "button";
+  exportData.className = "secondary";
+  exportData.textContent = "Export data…";
+  exportData.title =
+    "Save a zip containing writer.db, media, and config.json (including your API key)";
+  exportData.onclick = async () => {
+    exportData.disabled = true;
+    try {
+      const selected = await saveDialog({
+        defaultPath: exportFilename(),
+        filters: [{ name: "Zip archive", extensions: ["zip"] }],
+      });
+      if (!selected) {
+        status.textContent = "";
+        return;
+      }
+      const destination = selected.toLowerCase().endsWith(".zip")
+        ? selected
+        : `${selected}.zip`;
+      status.textContent = "Exporting…";
+      const result = await api.exportData(destination);
+      status.textContent = `Export saved (${formatBytes(result.bytes)})`;
+    } catch (error) {
+      const message = errorMessage(error);
+      status.textContent = message;
+      void showAlert(message);
+    } finally {
+      exportData.disabled = false;
+    }
+  };
+
+  const importData = document.createElement("button");
+  importData.type = "button";
+  importData.className = "secondary";
+  importData.textContent = "Import data…";
+  importData.title = "Replace all local data with a previous export";
+  importData.onclick = async () => {
+    importData.disabled = true;
+    try {
+      const selected = await open({
+        multiple: false,
+        directory: false,
+        filters: [{ name: "Zip archive", extensions: ["zip"] }],
+      });
+      if (typeof selected !== "string") {
+        status.textContent = "";
+        return;
+      }
+      const confirmed = await askConfirm(
+        "Importing will replace all stories, media, snapshots, AI data, and settings (including your API key). This cannot be undone.\n\nContinue?",
+        "Import",
+        "Import data",
+      );
+      if (!confirmed) {
+        status.textContent = "";
+        return;
+      }
+      status.textContent = "Importing…";
+      await api.importData(selected);
+      await showAlert("Import complete. Writer will reload with the imported data.");
+      window.location.reload();
+    } catch (error) {
+      const message = errorMessage(error);
+      status.textContent = message;
+      void showAlert(message);
+    } finally {
+      importData.disabled = false;
+    }
+  };
+
+  actions.append(save, reveal, exportData, importData, status);
   form.append(actions);
 
   const info = document.createElement("p");

@@ -379,3 +379,9 @@ pub struct RestoreSnapshotResponse {
 pub struct StartRunResponse {
     pub run_id: String,
 }
+
+#[derive(Debug, Serialize)]
+pub struct ExportDataResponse {
+    pub path: String,
+    pub bytes: u64,
+}
