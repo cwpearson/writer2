@@ -74,8 +74,23 @@ pub fn run_harness_with_options(
         ChatMessage::user(prompt.task),
     ];
     run_harness_messages(
-        client, context, messages, tools, max_turns, trace, None, opts,
+        client,
+        context,
+        messages,
+        tools,
+        max_turns,
+        HarnessCallbacks {
+            on_trace: trace,
+            on_delta: None,
+        },
+        opts,
     )
+}
+
+/// Callbacks for harness progress tracing and optional streamed content.
+pub struct HarnessCallbacks<'a> {
+    pub on_trace: &'a mut dyn FnMut(&str, &str),
+    pub on_delta: Option<&'a mut dyn FnMut(&str)>,
 }
 
 /// Drives the tool-calling loop over an existing conversation. Supplying
@@ -86,8 +101,7 @@ pub fn run_harness_messages(
     mut messages: Vec<ChatMessage>,
     tools: Vec<Tool>,
     max_turns: i64,
-    trace: &mut dyn FnMut(&str, &str),
-    on_delta: Option<&mut dyn FnMut(&str)>,
+    callbacks: HarnessCallbacks<'_>,
     opts: HarnessOptions,
 ) -> Result<String, String> {
     let mut handlers: Vec<(String, Tool)> = Vec::with_capacity(tools.len());
@@ -97,7 +111,8 @@ pub fn run_harness_messages(
         handlers.push((def.function.name.clone(), tool));
         defs.push(def);
     }
-    let mut on_delta = on_delta;
+    let trace = callbacks.on_trace;
+    let mut on_delta = callbacks.on_delta;
 
     for turn in 0..max_turns.max(0) {
         if let Some(deadline) = opts.deadline

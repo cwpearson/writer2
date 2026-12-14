@@ -3,7 +3,7 @@ use std::time::{Duration, Instant};
 use rusqlite::OptionalExtension;
 
 use super::client::{ChatMessage, OpenRouterClient, reasoning_config};
-use super::harness::{HarnessOptions, run_harness_messages};
+use super::harness::{HarnessCallbacks, HarnessOptions, run_harness_messages};
 use super::prompts::CHAT_SYSTEM_PROMPT;
 use super::tools::{ToolCtx, chat_tools};
 use crate::commands::ai::{chat_messages, load_chat};
@@ -232,8 +232,10 @@ fn execute_chat_run(state: &AppState, chat_id: i64, run_id: &str) {
             messages,
             chat_tools(),
             max_turns,
-            &mut trace,
-            Some(&mut delta),
+            HarnessCallbacks {
+                on_trace: &mut trace,
+                on_delta: Some(&mut delta),
+            },
             HarnessOptions {
                 model: chat_model(&settings),
                 reasoning: reasoning_config("low"),
