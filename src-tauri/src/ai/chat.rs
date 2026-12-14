@@ -352,8 +352,10 @@ mod tests {
 
     #[test]
     fn chat_model_falls_back() {
-        let mut settings = Settings::default();
-        settings.chat_model = String::new();
+        let settings = Settings {
+            chat_model: String::new(),
+            ..Settings::default()
+        };
         assert_eq!(chat_model(&settings), DEFAULT_CHAT_MODEL);
     }
 }

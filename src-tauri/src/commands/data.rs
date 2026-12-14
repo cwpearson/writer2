@@ -449,8 +449,10 @@ mod tests {
             rusqlite::params![title, now],
         )
         .unwrap();
-        let mut settings = Settings::default();
-        settings.openrouter_api_key = api_key.into();
+        let settings = Settings {
+            openrouter_api_key: api_key.into(),
+            ..Settings::default()
+        };
         config::save_settings(&paths.config_path, &settings).unwrap();
         for (name, bytes) in media_files {
             let path = paths.media_dir.join(name);

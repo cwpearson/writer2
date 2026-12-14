@@ -356,8 +356,10 @@ mod tests {
 
     #[test]
     fn whats_next_model_falls_back() {
-        let mut settings = Settings::default();
-        settings.whats_next_model = String::new();
+        let mut settings = Settings {
+            whats_next_model: String::new(),
+            ..Settings::default()
+        };
         assert_eq!(whats_next_model(&settings), DEFAULT_WHATS_NEXT_MODEL);
         settings.whats_next_model = "custom/model".into();
         assert_eq!(whats_next_model(&settings), "custom/model");

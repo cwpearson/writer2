@@ -1,6 +1,6 @@
 use std::collections::HashMap;
 use std::fs;
-use std::path::PathBuf;
+use std::path::Path;
 
 use chrono::{DateTime, Datelike, Duration, Local, Utc};
 use rusqlite::params;
@@ -222,13 +222,13 @@ fn snapshot_ids(conn: &rusqlite::Connection, story_ids: &[i64]) -> Vec<i64> {
         .unwrap_or_default()
 }
 
-fn remove_files(media_dir: &PathBuf, filenames: &[String]) {
+fn remove_files(media_dir: &Path, filenames: &[String]) {
     for filename in filenames {
         let _ = fs::remove_file(media_dir.join(filename));
     }
 }
 
-pub fn remove_snapshot_dirs(media_dir: &PathBuf, ids: &[i64]) {
+pub fn remove_snapshot_dirs(media_dir: &Path, ids: &[i64]) {
     for id in ids {
         let _ = fs::remove_dir_all(media_dir.join("snapshots").join(id.to_string()));
     }
