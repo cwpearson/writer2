@@ -200,7 +200,7 @@ pub fn build_whats_next_prompt(conn: &Connection, story_id: i64) -> Result<Strin
                 let _ = writeln!(
                     out,
                     "    {}: {}",
-                    crate::commands::ai::field_label(field),
+                    crate::characters::field_label(field),
                     texts.join("; ")
                 );
             }

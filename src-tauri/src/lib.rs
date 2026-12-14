@@ -1,4 +1,5 @@
 mod ai;
+mod characters;
 mod commands;
 mod config;
 mod db;

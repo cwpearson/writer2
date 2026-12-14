@@ -38,7 +38,7 @@ fn story_overview(ctx: &mut ToolCtx, _raw: &str) -> Result<Value, String> {
             |row| row.get(0),
         )
         .map_err(|err| err.to_string())?;
-    let claims = super::character::all_claims(&conn, ctx.story_id)?;
+    let claims = crate::characters::all_claims(&conn, ctx.story_id)?;
     let mut resolver = StatusResolver::new(&conn, ctx.story_id);
     let mut counts = serde_json::Map::new();
     for status in [

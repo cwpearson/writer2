@@ -6,7 +6,7 @@ use crate::delta::{delta_text, first_n, scene_label};
 use crate::models::*;
 use crate::runs::{RunRegistry, WORKFLOW_CHARACTERS, WORKFLOW_PLOT, WORKFLOW_WHATS_NEXT};
 use crate::state::AppState;
-use crate::status::{StatusResolver, active_scenes, load_story, scene_summary_status};
+use crate::status::{active_scenes, load_story, scene_summary_status};
 
 fn require_ai(state: &AppState) -> Result<(), String> {
     if state.ai_enabled() {
@@ -14,181 +14,6 @@ fn require_ai(state: &AppState) -> Result<(), String> {
     } else {
         Err("not found".into())
     }
-}
-
-pub fn field_label(field: &str) -> String {
-    field
-        .split('_')
-        .filter(|word| !word.is_empty())
-        .map(|word| {
-            let mut chars = word.chars();
-            match chars.next() {
-                None => String::new(),
-                Some(first) => first.to_uppercase().collect::<String>() + chars.as_str(),
-            }
-        })
-        .collect::<Vec<_>>()
-        .join(" ")
-}
-
-fn load_aliases(conn: &Connection, character_id: i64) -> rusqlite::Result<Vec<String>> {
-    let mut stmt =
-        conn.prepare("SELECT alias FROM character_aliases WHERE character_id=?1 ORDER BY id")?;
-    let rows = stmt.query_map([character_id], |row| row.get::<_, String>(0))?;
-    Ok(rows.filter_map(Result::ok).collect())
-}
-
-fn load_claims(conn: &Connection, character_id: i64) -> rusqlite::Result<Vec<CharacterClaim>> {
-    let mut stmt = conn.prepare(
-        "SELECT id, character_id, field, kind, text, position, created_at, updated_at
-         FROM character_claims WHERE character_id=?1 ORDER BY field, position, id",
-    )?;
-    let rows = stmt.query_map([character_id], |row| {
-        Ok(CharacterClaim {
-            id: row.get(0)?,
-            character_id: row.get(1)?,
-            field: row.get(2)?,
-            kind: row.get(3)?,
-            text: row.get(4)?,
-            position: row.get(5)?,
-            created_at: row.get(6)?,
-            updated_at: row.get(7)?,
-        })
-    })?;
-    Ok(rows.filter_map(Result::ok).collect())
-}
-
-fn load_sources(conn: &Connection, claim_id: i64) -> rusqlite::Result<Vec<ClaimSource>> {
-    let mut stmt = conn.prepare(
-        "SELECT id, claim_id, scene_id, scene_version, quote, start_offset, end_offset, created_at
-         FROM claim_sources WHERE claim_id=?1 ORDER BY id",
-    )?;
-    let rows = stmt.query_map([claim_id], |row| {
-        Ok(ClaimSource {
-            id: row.get(0)?,
-            claim_id: row.get(1)?,
-            scene_id: row.get(2)?,
-            scene_version: row.get(3)?,
-            quote: row.get(4)?,
-            start_offset: row.get(5)?,
-            end_offset: row.get(6)?,
-            created_at: row.get(7)?,
-        })
-    })?;
-    Ok(rows.filter_map(Result::ok).collect())
-}
-
-fn characters_view(
-    conn: &Connection,
-    story_id: i64,
-) -> Result<(Vec<CharacterPageView>, i64), String> {
-    let first_scene_id = active_scenes(conn, story_id)
-        .map_err(|err| err.to_string())?
-        .into_iter()
-        .next()
-        .map(|scene| scene.id)
-        .unwrap_or(0);
-    let mut stmt = conn
-        .prepare(
-            "SELECT id, story_id, name, created_at, updated_at FROM characters
-             WHERE story_id=?1 ORDER BY name, id",
-        )
-        .map_err(|err| err.to_string())?;
-    let characters: Vec<Character> = stmt
-        .query_map([story_id], |row| {
-            Ok(Character {
-                id: row.get(0)?,
-                story_id: row.get(1)?,
-                name: row.get(2)?,
-                created_at: row.get(3)?,
-                updated_at: row.get(4)?,
-            })
-        })
-        .map_err(|err| err.to_string())?
-        .filter_map(Result::ok)
-        .collect();
-    drop(stmt);
-
-    let mut views = Vec::new();
-    for character in characters {
-        let aliases = load_aliases(conn, character.id).map_err(|err| err.to_string())?;
-        let claims = load_claims(conn, character.id).map_err(|err| err.to_string())?;
-        let mut resolver = StatusResolver::new(conn, story_id);
-        let mut by_field: Vec<(String, Vec<ClaimPageView>)> = Vec::new();
-        let mut stale_count = 0;
-        for claim in claims {
-            let sources = load_sources(conn, claim.id).map_err(|err| err.to_string())?;
-            let status = resolver.claim_status(&sources);
-            if status == STATUS_STALE {
-                stale_count += 1;
-            }
-            let mut source_views = Vec::new();
-            for source in &sources {
-                let source_status = resolver.source_status(source);
-                if let Some(scene) = resolver.scene(source.scene_id) {
-                    source_views.push(ClaimSourcePageView {
-                        status: source_status,
-                        quote: source.quote.clone(),
-                        scene_id: scene.id,
-                        scene_label: scene_label(&scene),
-                        scene_url: format!("#/stories/{}/scene/{}", story_id, scene.id),
-                        unavailable: false,
-                    });
-                } else {
-                    source_views.push(ClaimSourcePageView {
-                        status: source_status,
-                        quote: source.quote.clone(),
-                        scene_id: 0,
-                        scene_label: "Source removed".into(),
-                        scene_url: String::new(),
-                        unavailable: true,
-                    });
-                }
-            }
-            let view = ClaimPageView {
-                id: claim.id,
-                kind: claim.kind,
-                text: claim.text,
-                status,
-                sources: source_views,
-            };
-            if let Some((_, list)) = by_field.iter_mut().find(|(field, _)| *field == claim.field) {
-                list.push(view);
-            } else {
-                by_field.push((claim.field.clone(), vec![view]));
-            }
-        }
-        let mut fields = Vec::new();
-        for field in CLAIM_FIELDS {
-            if let Some((_, claims)) = by_field.iter().find(|(name, _)| name == field)
-                && !claims.is_empty()
-            {
-                fields.push(CharacterFieldView {
-                    field: field.to_string(),
-                    label: field_label(field),
-                    claims: claims.clone(),
-                });
-            }
-        }
-        let statuses: Vec<String> = fields
-            .iter()
-            .flat_map(|field| field.claims.iter().map(|claim| claim.status.clone()))
-            .collect();
-        let worst_status = if statuses.is_empty() {
-            STATUS_UNSOURCED.to_string()
-        } else {
-            crate::status::worst_status(&statuses)
-        };
-        views.push(CharacterPageView {
-            id: character.id,
-            name: character.name,
-            aliases,
-            fields,
-            worst_status,
-            stale_count,
-        });
-    }
-    Ok((views, first_scene_id))
 }
 
 #[tauri::command]
@@ -204,7 +29,7 @@ pub fn get_characters_page(
     if story.trashed {
         return Err("not found".into());
     }
-    let (characters, first_scene_id) = characters_view(&conn, story_id)?;
+    let (characters, first_scene_id) = crate::characters::characters_page_view(&conn, story_id)?;
     let last_run = state.runs.latest(story_id, WORKFLOW_CHARACTERS);
     Ok(CharactersPage {
         story,
