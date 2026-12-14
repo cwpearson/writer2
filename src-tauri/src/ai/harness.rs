@@ -32,6 +32,12 @@ pub struct HarnessOptions {
     pub deadline: Option<Instant>,
 }
 
+/// Initial system and task messages for a fresh harness conversation.
+pub struct HarnessPrompt<'a> {
+    pub system: &'a str,
+    pub task: &'a str,
+}
+
 /// Drives a minimal tool-calling loop over a fresh system/task conversation.
 #[allow(dead_code)]
 pub fn run_harness(
@@ -46,8 +52,7 @@ pub fn run_harness(
     run_harness_with_options(
         client,
         context,
-        system,
-        task,
+        HarnessPrompt { system, task },
         tools,
         max_turns,
         trace,
@@ -58,14 +63,16 @@ pub fn run_harness(
 pub fn run_harness_with_options(
     client: &dyn LlmClient,
     context: &mut ToolCtx,
-    system: &str,
-    task: &str,
+    prompt: HarnessPrompt<'_>,
     tools: Vec<Tool>,
     max_turns: i64,
     trace: &mut dyn FnMut(&str, &str),
     opts: HarnessOptions,
 ) -> Result<String, String> {
-    let messages = vec![ChatMessage::system(system), ChatMessage::user(task)];
+    let messages = vec![
+        ChatMessage::system(prompt.system),
+        ChatMessage::user(prompt.task),
+    ];
     run_harness_messages(
         client, context, messages, tools, max_turns, trace, None, opts,
     )

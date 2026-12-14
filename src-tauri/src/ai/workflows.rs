@@ -4,7 +4,7 @@ use chrono::{DateTime, Utc};
 use rusqlite::OptionalExtension;
 
 use super::client::{ChatRequest, LlmClient, OpenRouterClient, reasoning_config};
-use super::harness::{HarnessOptions, run_harness_with_options};
+use super::harness::{HarnessOptions, HarnessPrompt, run_harness_with_options};
 use super::prompts::{
     CHARACTER_SKETCH_SYSTEM_PROMPT, PLOT_SYSTEM_PROMPT, WHATS_NEXT_SYSTEM_PROMPT,
     build_whats_next_prompt, character_task, count_whats_next_headings, plot_task,
@@ -147,8 +147,10 @@ fn execute_harness_run(
     let result = run_harness_with_options(
         &client,
         &mut ctx,
-        system,
-        &task,
+        HarnessPrompt {
+            system,
+            task: &task,
+        },
         tools,
         max_turns,
         &mut trace,
