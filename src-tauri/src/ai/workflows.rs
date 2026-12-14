@@ -90,15 +90,17 @@ fn execute_character_run(state: &AppState, story_id: i64, run_id: &str) {
     let max_turns = harness_max_turns(state, story_id);
     execute_harness_run(
         state,
-        story_id,
         run_id,
-        WORKFLOW_CHARACTERS,
-        since,
-        max_turns,
-        CHARACTER_SKETCH_SYSTEM_PROMPT,
-        character_task(since),
-        character_harness_tools(),
-        save_character_watermark,
+        HarnessWorkflow {
+            story_id,
+            workflow: WORKFLOW_CHARACTERS,
+            since,
+            max_turns,
+            system: CHARACTER_SKETCH_SYSTEM_PROMPT,
+            task: character_task(since),
+            tools: character_harness_tools(),
+            save_watermark: save_character_watermark,
+        },
     );
 }
 
@@ -107,30 +109,42 @@ fn execute_plot_run(state: &AppState, story_id: i64, run_id: &str) {
     let max_turns = harness_max_turns(state, story_id);
     execute_harness_run(
         state,
-        story_id,
         run_id,
-        WORKFLOW_PLOT,
-        since,
-        max_turns,
-        PLOT_SYSTEM_PROMPT,
-        plot_task(since),
-        plot_harness_tools(),
-        save_plot_watermark,
+        HarnessWorkflow {
+            story_id,
+            workflow: WORKFLOW_PLOT,
+            since,
+            max_turns,
+            system: PLOT_SYSTEM_PROMPT,
+            task: plot_task(since),
+            tools: plot_harness_tools(),
+            save_watermark: save_plot_watermark,
+        },
     );
 }
 
-fn execute_harness_run(
-    state: &AppState,
+struct HarnessWorkflow<'a> {
     story_id: i64,
-    run_id: &str,
-    workflow: &str,
+    workflow: &'a str,
     since: Option<DateTime<Utc>>,
     max_turns: i64,
-    system: &str,
+    system: &'a str,
     task: String,
     tools: Vec<super::tools::Tool>,
     save_watermark: fn(&AppState, i64) -> Result<(), String>,
-) {
+}
+
+fn execute_harness_run(state: &AppState, run_id: &str, workflow: HarnessWorkflow<'_>) {
+    let HarnessWorkflow {
+        story_id,
+        workflow,
+        since,
+        max_turns,
+        system,
+        task,
+        tools,
+        save_watermark,
+    } = workflow;
     state.runs.set_status(run_id, RUN_RUNNING);
     let mut trace = |kind: &str, text: &str| state.runs.append(run_id, kind, text);
     trace(
