@@ -146,6 +146,7 @@ pub fn run() {
             commands::scenes::delete_scene_forever,
             commands::scenes::empty_trash,
             commands::media::upload_scene_image,
+            commands::media::upload_scene_image_data,
             commands::snapshots::list_snapshots,
             commands::snapshots::create_snapshot,
             commands::snapshots::restore_snapshot,

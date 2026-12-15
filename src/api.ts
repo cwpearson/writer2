@@ -74,6 +74,19 @@ export const api = {
       sceneId,
       sourcePath,
     }),
+  uploadSceneImageData: (
+    storyId: number,
+    sceneId: number,
+    bytes: Uint8Array,
+    contentType: string,
+  ) =>
+    invoke<UploadResponse>("upload_scene_image_data", bytes, {
+      headers: {
+        "x-story-id": String(storyId),
+        "x-scene-id": String(sceneId),
+        "x-content-type": contentType,
+      },
+    }),
 
   listSnapshots: (storyId: number) =>
     call<SnapshotsPage>("list_snapshots", { storyId }),

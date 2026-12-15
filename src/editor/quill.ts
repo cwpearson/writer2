@@ -80,11 +80,97 @@ export function createSceneEditors(
   return { body, notes };
 }
 
+const IMAGE_EXTENSION =
+  /\.(png|jpe?g|gif|webp|svg|bmp|avif|heic|heif|tiff?)$/i;
+
+function isImageFile(file: File): boolean {
+  if (file.type.startsWith("image/")) return true;
+  if (file.type && file.type !== "application/octet-stream") return false;
+  return IMAGE_EXTENSION.test(file.name) || !file.name;
+}
+
+async function uploadImageFiles(
+  body: Quill,
+  storyId: number,
+  sceneId: number,
+  at: number,
+  length: number,
+  files: File[],
+): Promise<void> {
+  let index = at;
+  let pendingSelection = length;
+  let inserted = false;
+  for (const file of files) {
+    if (!isImageFile(file)) continue;
+    try {
+      const bytes = new Uint8Array(await file.arrayBuffer());
+      const uploaded = await api.uploadSceneImageData(
+        storyId,
+        sceneId,
+        bytes,
+        file.type,
+      );
+      if (pendingSelection > 0) {
+        body.deleteText(index, pendingSelection, "user");
+        pendingSelection = 0;
+      }
+      body.insertEmbed(index, "image", uploaded.url, "user");
+      index += 1;
+      inserted = true;
+    } catch (error) {
+      void showAlert(errorMessage(error));
+    }
+  }
+  if (inserted) body.setSelection(index);
+}
+
 export function attachImageUpload(
   body: Quill,
   storyId: number,
   sceneId: number,
 ): void {
+  // Replace Quill's default paste handling, which only accepts PNG/JPEG and
+  // embeds them inline as base64 data URLs. Upload pasted images to local
+  // media instead so HEIC/TIFF from the macOS pasteboard are converted and
+  // the scene delta stays small.
+  const onPaste = (event: ClipboardEvent) => {
+    const data = event.clipboardData;
+    if (!data || data.files.length === 0) return;
+    const files = Array.from(data.files).filter(isImageFile);
+    if (files.length === 0) return;
+    event.preventDefault();
+    event.stopPropagation();
+    event.stopImmediatePropagation();
+    const range = body.getSelection(true);
+    const at = range?.index ?? Math.max(0, body.getLength() - 1);
+    const length = range?.length ?? 0;
+    void uploadImageFiles(body, storyId, sceneId, at, length, files);
+  };
+  // Capture on the container so this runs before Quill's paste listener on
+  // the inner editor root.
+  body.container.addEventListener("paste", onPaste, true);
+
+  const uploader = body.getModule("uploader") as
+    | {
+        upload: (
+          range: { index: number; length: number },
+          files: FileList | File[],
+        ) => void;
+      }
+    | undefined;
+  if (uploader) {
+    uploader.upload = (range, files) => {
+      void uploadImageFiles(
+        body,
+        storyId,
+        sceneId,
+        range.index,
+        range.length,
+        Array.from(files),
+      );
+    };
+  }
+
   (
     body.getModule("toolbar") as {
       addHandler: (name: string, fn: () => void) => void;
@@ -97,7 +183,20 @@ export function attachImageUpload(
         filters: [
           {
             name: "Images",
-            extensions: ["png", "jpg", "jpeg", "gif", "webp", "svg", "bmp", "avif"],
+            extensions: [
+              "png",
+              "jpg",
+              "jpeg",
+              "gif",
+              "webp",
+              "svg",
+              "bmp",
+              "avif",
+              "heic",
+              "heif",
+              "tif",
+              "tiff",
+            ],
           },
         ],
       });
