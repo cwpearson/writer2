@@ -39,7 +39,7 @@ pub struct HarnessPrompt<'a> {
 }
 
 /// Drives a minimal tool-calling loop over a fresh system/task conversation.
-#[allow(dead_code)]
+#[cfg(test)]
 pub fn run_harness(
     client: &dyn LlmClient,
     context: &mut ToolCtx,

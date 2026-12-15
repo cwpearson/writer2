@@ -1,10 +1,9 @@
-use rusqlite::{Connection, OptionalExtension};
+use rusqlite::OptionalExtension;
 use tauri::State;
 
-use crate::db;
-use crate::delta::{delta_text, first_n, scene_label};
+use crate::delta::scene_label;
 use crate::models::*;
-use crate::runs::{RunRegistry, WORKFLOW_CHARACTERS, WORKFLOW_PLOT, WORKFLOW_WHATS_NEXT};
+use crate::runs::{WORKFLOW_CHARACTERS, WORKFLOW_PLOT};
 use crate::state::AppState;
 use crate::status::{active_scenes, load_story, scene_summary_status};
 
@@ -197,28 +196,4 @@ pub fn start_whatsnext_run(
     }
     let run = crate::ai::launch_whatsnext(state.inner(), story_id);
     Ok(StartRunResponse { run_id: run.id })
-}
-
-// Keep the unused imports that are part of the public module surface.
-#[allow(dead_code)]
-fn _keep(conn: &Connection, story: &Story, story_id: i64) {
-    let _ = db::now();
-    let _: Option<Chat> = None;
-    let _ = first_n(&story.title, 10) + &delta_text(&story.title);
-    let _: Option<RunRegistry> = None;
-    let _ = WORKFLOW_WHATS_NEXT;
-    let _ = Run {
-        id: String::new(),
-        story_id,
-        chat_id: None,
-        workflow: String::new(),
-        status: String::new(),
-        log: Vec::new(),
-        content: String::new(),
-        summary: String::new(),
-        error: String::new(),
-        started_at: String::new(),
-        finished_at: None,
-    };
-    let _ = load_story(conn, story_id);
 }

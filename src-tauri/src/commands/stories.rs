@@ -6,11 +6,11 @@ use chrono::{DateTime, Datelike, Duration, Local, Utc};
 use rusqlite::params;
 use tauri::State;
 
-use crate::commands::{insert_scene, require_active_story, touch_story};
+use crate::commands::insert_scene;
 use crate::db;
 use crate::models::{CreateStoryResponse, HomePage, Story, StoryGroup};
 use crate::state::AppState;
-use crate::status::{load_story, row_to_story};
+use crate::status::row_to_story;
 
 fn parse_time(raw: &str) -> DateTime<Utc> {
     DateTime::parse_from_rfc3339(raw)
@@ -307,14 +307,6 @@ pub fn empty_story_trash(state: State<'_, AppState>) -> Result<(), String> {
     remove_files(&state.paths.media_dir, &filenames);
     remove_snapshot_dirs(&state.paths.media_dir, &snaps);
     Ok(())
-}
-
-// Silence unused imports that are used only through helper types above.
-#[allow(dead_code)]
-fn _unused(conn: &rusqlite::Connection) {
-    let _ = load_story(conn, 0);
-    let _ = require_active_story(conn, 0);
-    let _ = touch_story(conn, 0);
 }
 
 #[cfg(test)]

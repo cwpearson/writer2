@@ -1,10 +1,8 @@
-use rusqlite::Connection;
 use tauri::State;
 
-use crate::models::{RestoreSnapshotResponse, Scene, Snapshot, SnapshotsPage};
+use crate::models::{RestoreSnapshotResponse, Snapshot, SnapshotsPage};
 use crate::services::snapshots as snapshot_service;
 use crate::state::AppState;
-use crate::status::load_scene;
 
 #[tauri::command]
 pub fn list_snapshots(state: State<'_, AppState>, story_id: i64) -> Result<SnapshotsPage, String> {
@@ -46,10 +44,4 @@ pub fn delete_snapshot(
 ) -> Result<(), String> {
     let conn = state.db.lock().unwrap();
     snapshot_service::delete_snapshot(&conn, &state.paths.media_dir, story_id, snapshot_id)
-}
-
-// Keep load_scene referenced for symmetry with other modules.
-#[allow(dead_code)]
-fn _keep(conn: &Connection, id: i64) -> rusqlite::Result<Option<Scene>> {
-    load_scene(conn, id)
 }

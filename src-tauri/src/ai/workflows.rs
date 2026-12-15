@@ -13,8 +13,8 @@ use super::tools::{ToolCtx, character_harness_tools, plot_harness_tools};
 use crate::db;
 use crate::models::{Run, Settings};
 use crate::runs::{
-    RUN_FAILED, RUN_RUNNING, RUN_SUCCEEDED, RunRegistry, TRACE_STATUS, WORKFLOW_CHARACTERS,
-    WORKFLOW_PLOT, WORKFLOW_WHATS_NEXT,
+    RUN_FAILED, RUN_RUNNING, RUN_SUCCEEDED, TRACE_STATUS, WORKFLOW_CHARACTERS, WORKFLOW_PLOT,
+    WORKFLOW_WHATS_NEXT,
 };
 use crate::state::AppState;
 
@@ -350,10 +350,6 @@ fn save_whats_next(
     .map_err(|err| err.to_string())?;
     Ok(())
 }
-
-// Keep the registry type referenced in this module's docs.
-#[allow(dead_code)]
-fn _registry_type(_: &RunRegistry) {}
 
 #[cfg(test)]
 mod tests {

@@ -1,7 +1,6 @@
 use tauri::State;
 
 use crate::models::*;
-use crate::runs::WORKFLOW_CHAT;
 use crate::state::AppState;
 use crate::status::{active_scenes, load_story};
 use crate::store::chat as chat_store;
@@ -176,11 +175,4 @@ pub fn edit_chat_message(
     }
     let run = crate::ai::edit_chat_message(state.inner(), story_id, chat_id, message_id, &content)?;
     Ok(StartRunResponse { run_id: run.id })
-}
-
-#[allow(dead_code)]
-fn _keep(conn: &rusqlite::Connection, row: &ChatMessage) {
-    let _ = trace_for_message(row);
-    let _ = WORKFLOW_CHAT;
-    let _ = load_story(conn, 0);
 }

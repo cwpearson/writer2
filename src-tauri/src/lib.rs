@@ -12,7 +12,6 @@ mod status;
 mod store;
 mod version;
 
-use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use tauri::{Emitter, Manager};
@@ -208,6 +207,3 @@ fn setup_about_menu(app: &tauri::AppHandle) -> tauri::Result<()> {
     app.set_menu(menu)?;
     Ok(())
 }
-
-#[allow(dead_code)]
-fn _keep_arc(_: Arc<()>) {}
