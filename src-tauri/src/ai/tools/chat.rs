@@ -6,7 +6,7 @@ use crate::db;
 use crate::delta::{delta_raw_text, delta_text, first_n, match_rune_offsets, replace_delta_range};
 use crate::models::Scene;
 use crate::services::snapshots::snapshot_before_ai_edit;
-use crate::status::row_to_scene;
+use crate::store::scenes::row_to_scene;
 
 #[derive(Deserialize)]
 struct EditSceneArgs {

@@ -3,8 +3,8 @@ use tauri::State;
 use crate::commands::{require_active_story, require_ai};
 use crate::models::*;
 use crate::state::AppState;
-use crate::status::active_scenes;
 use crate::store::chat as chat_store;
+use crate::store::scenes::active_scenes;
 
 fn trace_for_message(row: &ChatMessage) -> Vec<TraceEntry> {
     if row.trace.trim().is_empty() {

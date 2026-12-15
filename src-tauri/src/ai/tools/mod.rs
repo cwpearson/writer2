@@ -3,7 +3,7 @@ use std::sync::{Arc, Mutex, MutexGuard};
 
 use crate::models::Scene;
 use crate::state::AppState;
-use crate::status::{SCENE_COLUMNS, row_to_scene};
+use crate::store::scenes::{SCENE_COLUMNS, row_to_scene};
 use chrono::{DateTime, Utc};
 use rusqlite::{Connection, OptionalExtension};
 use serde::de::DeserializeOwned;

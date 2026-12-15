@@ -1,6 +1,8 @@
 use rusqlite::{Connection, Row};
 
 pub mod chat;
+pub mod scenes;
+pub mod stories;
 
 /// Returns a comma-separated `?` placeholder list for a dynamic `IN (...)` clause.
 pub fn placeholders(count: usize) -> String {

@@ -7,7 +7,8 @@ use super::domain::{
 use super::store;
 use crate::delta::{delta_text, locate_quote, locate_quote_spans};
 use crate::models::{STATUS_MISSING, STATUS_OK, STATUS_UNAVAILABLE};
-use crate::status::{SCENE_COLUMNS, StatusResolver, row_to_scene};
+use crate::status::StatusResolver;
+use crate::store::scenes::{SCENE_COLUMNS, row_to_scene};
 
 fn load_active_scene(
     conn: &Connection,

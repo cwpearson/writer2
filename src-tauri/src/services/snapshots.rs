@@ -7,10 +7,9 @@ use serde::{Deserialize, Serialize};
 use crate::db;
 use crate::media;
 use crate::models::{Media, Scene, Snapshot, SnapshotsPage, Story};
-use crate::status::{
-    SCENE_COLUMNS, active_scenes, require_active_story, row_to_scene, row_to_story,
-};
 use crate::store;
+use crate::store::scenes::{SCENE_COLUMNS, active_scenes, row_to_scene};
+use crate::store::stories::{require_active_story, row_to_story};
 
 const AUTO_SNAPSHOT_BEFORE_RESTORE: &str = "Auto-snapshot before restore";
 const AUTO_SNAPSHOT_BEFORE_AI_EDIT: &str = "Auto-snapshot before AI scene edit";

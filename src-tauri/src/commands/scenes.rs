@@ -10,8 +10,8 @@ use crate::delta::{delta_text, first_n, plain_delta, valid_delta, word_count};
 use crate::media;
 use crate::models::{CreateSceneResponse, SaveSceneResponse, StoryEditorPage, TrashSceneResponse};
 use crate::state::AppState;
-use crate::status::{active_scenes, load_scene, trashed_scenes};
 use crate::store;
+use crate::store::scenes::{active_scenes, load_scene, trashed_scenes};
 
 fn editor_page(
     conn: &rusqlite::Connection,

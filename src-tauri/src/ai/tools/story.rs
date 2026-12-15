@@ -5,7 +5,8 @@ use serde_json::{Value, json};
 use super::{Tool, ToolCtx, decode_args, load_active_scene, make_tool, schema};
 use crate::delta::{delta_text, scene_label, word_count};
 use crate::models::{Scene, SceneSummary};
-use crate::status::{StatusResolver, active_scenes, scene_summary_status};
+use crate::status::{StatusResolver, scene_summary_status};
+use crate::store::scenes::active_scenes;
 
 fn changed_since(updated_at: &str, since: Option<chrono::DateTime<chrono::Utc>>) -> bool {
     let Some(since) = since else {

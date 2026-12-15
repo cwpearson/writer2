@@ -10,7 +10,7 @@ use crate::db;
 use crate::media;
 use crate::models::{Media, UploadResponse};
 use crate::state::AppState;
-use crate::status::load_scene;
+use crate::store::scenes::load_scene;
 
 const MAX_UPLOAD_BYTES: u64 = 10 * 1024 * 1024;
 

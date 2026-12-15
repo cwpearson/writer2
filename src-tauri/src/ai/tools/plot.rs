@@ -6,7 +6,8 @@ use super::{Tool, ToolCtx, decode_args, load_active_scene, make_tool, schema};
 use crate::db;
 use crate::delta::scene_label;
 use crate::models::{Scene, SceneSummary};
-use crate::status::{active_scenes, scene_summary_status};
+use crate::status::scene_summary_status;
+use crate::store::scenes::active_scenes;
 
 fn summary_for(
     conn: &Connection,

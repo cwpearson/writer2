@@ -10,8 +10,8 @@ use crate::db;
 use crate::media;
 use crate::models::{CreateStoryResponse, HomePage, Story, StoryGroup};
 use crate::state::AppState;
-use crate::status::row_to_story;
 use crate::store;
+use crate::store::stories::row_to_story;
 
 fn parse_time(raw: &str) -> DateTime<Utc> {
     DateTime::parse_from_rfc3339(raw)

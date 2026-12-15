@@ -6,7 +6,8 @@ use crate::delta::scene_label;
 use crate::models::*;
 use crate::runs::{WORKFLOW_CHARACTERS, WORKFLOW_PLOT};
 use crate::state::AppState;
-use crate::status::{active_scenes, scene_summary_status};
+use crate::status::scene_summary_status;
+use crate::store::scenes::active_scenes;
 
 #[tauri::command]
 pub fn get_characters_page(

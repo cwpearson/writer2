@@ -4,7 +4,7 @@ use std::fmt::Write;
 
 use crate::delta::scene_label;
 use crate::models::CLAIM_FIELDS;
-use crate::status::active_scenes;
+use crate::store::scenes::active_scenes;
 
 pub const CHARACTER_SKETCH_SYSTEM_PROMPT: &str = r#"You build and maintain grounded character sketches for a work of fiction.
 DO NOT accumulate an encyclopedic reference of each character. Revise, refine, merge, and/or remove existing data to yield sketches that captures the essential, story-relevant information for the characters and follows the field definitions.

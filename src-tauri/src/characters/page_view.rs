@@ -6,7 +6,8 @@ use super::domain::{
 use super::store::all_characters;
 use crate::delta::scene_label;
 use crate::models::{CharacterFieldView, CharacterPageView, ClaimPageView, ClaimSourcePageView};
-use crate::status::{StatusResolver, active_scenes};
+use crate::status::StatusResolver;
+use crate::store::scenes::active_scenes;
 
 pub fn characters_page_view(
     conn: &Connection,

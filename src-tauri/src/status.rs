@@ -4,6 +4,7 @@ use rusqlite::{Connection, OptionalExtension};
 
 use crate::delta::{delta_text, locate_quote_spans};
 use crate::models::*;
+use crate::store::scenes::row_to_scene;
 
 pub fn worst_status(statuses: &[String]) -> String {
     fn rank(status: &str) -> i32 {
@@ -94,75 +95,6 @@ impl<'a> StatusResolver<'a> {
             .collect();
         worst_status(&statuses)
     }
-}
-
-pub fn row_to_story(row: &rusqlite::Row<'_>) -> rusqlite::Result<Story> {
-    Ok(Story {
-        id: row.get(0)?,
-        title: row.get(1)?,
-        trashed: row.get::<_, i64>(2)? != 0,
-        created_at: row.get(3)?,
-        updated_at: row.get(4)?,
-    })
-}
-
-pub fn row_to_scene(row: &rusqlite::Row<'_>) -> rusqlite::Result<Scene> {
-    Ok(Scene {
-        id: row.get(0)?,
-        story_id: row.get(1)?,
-        summary: row.get(2)?,
-        position: row.get(3)?,
-        body_delta: row.get(4)?,
-        notes_delta: row.get(5)?,
-        version: row.get(6)?,
-        trashed: row.get::<_, i64>(7)? != 0,
-        created_at: row.get(8)?,
-        updated_at: row.get(9)?,
-    })
-}
-
-pub const SCENE_COLUMNS: &str = "id, story_id, summary, position, body_delta, notes_delta, version, trashed, created_at, updated_at";
-
-pub fn load_story(conn: &Connection, story_id: i64) -> rusqlite::Result<Option<Story>> {
-    conn.query_row(
-        "SELECT id, title, trashed, created_at, updated_at FROM stories WHERE id=?1",
-        [story_id],
-        row_to_story,
-    )
-    .optional()
-}
-
-pub fn require_active_story(conn: &Connection, story_id: i64) -> Result<Story, String> {
-    match load_story(conn, story_id) {
-        Ok(Some(story)) if !story.trashed => Ok(story),
-        Ok(_) => Err("not found".into()),
-        Err(err) => Err(err.to_string()),
-    }
-}
-
-pub fn load_scene(conn: &Connection, scene_id: i64) -> rusqlite::Result<Option<Scene>> {
-    conn.query_row(
-        &format!("SELECT {SCENE_COLUMNS} FROM scenes WHERE id=?1"),
-        [scene_id],
-        row_to_scene,
-    )
-    .optional()
-}
-
-pub fn active_scenes(conn: &Connection, story_id: i64) -> rusqlite::Result<Vec<Scene>> {
-    let mut stmt = conn.prepare(&format!(
-        "SELECT {SCENE_COLUMNS} FROM scenes WHERE story_id=?1 AND trashed=0 ORDER BY position, id"
-    ))?;
-    let rows = stmt.query_map([story_id], row_to_scene)?;
-    Ok(rows.filter_map(Result::ok).collect())
-}
-
-pub fn trashed_scenes(conn: &Connection, story_id: i64) -> rusqlite::Result<Vec<Scene>> {
-    let mut stmt = conn.prepare(&format!(
-        "SELECT {SCENE_COLUMNS} FROM scenes WHERE story_id=?1 AND trashed=1 ORDER BY updated_at DESC, id DESC"
-    ))?;
-    let rows = stmt.query_map([story_id], row_to_scene)?;
-    Ok(rows.filter_map(Result::ok).collect())
 }
 
 #[cfg(test)]
