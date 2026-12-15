@@ -2,9 +2,9 @@ use std::time::Instant;
 
 use serde_json::{Map, Value, json};
 
-use super::client::{
-    ChatMessage, ChatRequest, ChatResponse, LlmClient, ReasoningRequest, ToolDef,
-    tool_result_content,
+use super::client::LlmClient;
+use super::protocol::{
+    ChatMessage, ChatRequest, ChatResponse, ReasoningRequest, ToolDef, tool_result_content,
 };
 use super::tools::{Tool, ToolCtx};
 use crate::runs::{TRACE_CALL, TRACE_COMPACT, TRACE_ERROR, TRACE_REASONING, TRACE_RESULT};
@@ -359,7 +359,7 @@ mod tests {
     use std::sync::Mutex;
 
     use super::*;
-    use crate::ai::client::{ChatChoice, ToolCall, ToolCallFunction, ToolDef, ToolSchema};
+    use crate::ai::protocol::{ChatChoice, ToolCall, ToolCallFunction, ToolDef, ToolSchema};
     use crate::ai::tools::{Tool, ToolCtx};
 
     fn echo_handler(_ctx: &mut ToolCtx, _args: &str) -> Result<Value, String> {

@@ -1,8 +1,9 @@
 use std::time::{Duration, Instant};
 
-use super::client::{ChatMessage, OpenRouterClient, reasoning_config};
+use super::client::{OpenRouterClient, reasoning_config};
 use super::harness::{HarnessCallbacks, HarnessOptions, run_harness_messages};
 use super::prompts::CHAT_SYSTEM_PROMPT;
+use super::protocol::ChatMessage;
 use super::tools::{ToolCtx, chat_tools};
 use crate::delta::first_n;
 use crate::models::{Chat, ChatMessage as StoredChatMessage, Run, Settings, TraceEntry};

@@ -3,12 +3,13 @@ use std::time::{Duration, Instant};
 use chrono::{DateTime, Utc};
 use rusqlite::OptionalExtension;
 
-use super::client::{ChatRequest, LlmClient, OpenRouterClient, reasoning_config};
+use super::client::{LlmClient, OpenRouterClient, reasoning_config};
 use super::harness::{HarnessOptions, HarnessPrompt, run_harness_with_options};
 use super::prompts::{
     CHARACTER_SKETCH_SYSTEM_PROMPT, PLOT_SYSTEM_PROMPT, WHATS_NEXT_SYSTEM_PROMPT,
     build_whats_next_prompt, character_task, count_whats_next_headings, plot_task,
 };
+use super::protocol::{ChatMessage, ChatRequest};
 use super::tools::{ToolCtx, character_harness_tools, plot_harness_tools};
 use crate::db;
 use crate::models::{Run, Settings};
@@ -306,8 +307,8 @@ fn run_whats_next(
     let mut request = ChatRequest {
         model: whats_next_model(settings),
         messages: vec![
-            super::client::ChatMessage::system(WHATS_NEXT_SYSTEM_PROMPT),
-            super::client::ChatMessage::user(prompt.clone()),
+            ChatMessage::system(WHATS_NEXT_SYSTEM_PROMPT),
+            ChatMessage::user(prompt.clone()),
         ],
         tools: Vec::new(),
         reasoning: reasoning_config("low"),

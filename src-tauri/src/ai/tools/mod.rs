@@ -14,7 +14,7 @@ pub mod chat;
 pub mod plot;
 pub mod story;
 
-use super::client::{ToolDef, ToolSchema};
+use super::protocol::{ToolDef, ToolSchema};
 
 /// Binds every tool handler to a single story. The AI harness can only read and
 /// write within `story_id`, and never learns about trashed scenes.

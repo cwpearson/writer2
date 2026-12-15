@@ -5,7 +5,9 @@ pub mod chat;
 pub mod client;
 pub mod harness;
 pub mod prompts;
+pub mod protocol;
 pub mod tools;
+pub mod transport;
 pub mod workflows;
 
 pub fn launch_characters(state: &AppState, story_id: i64) -> Run {
