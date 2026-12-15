@@ -28,3 +28,12 @@ pub fn require_active_story(conn: &Connection, story_id: i64) -> Result<Story, S
         Err(err) => Err(err.to_string()),
     }
 }
+
+pub fn touch_story(conn: &Connection, story_id: i64) -> rusqlite::Result<()> {
+    let now = crate::db::now();
+    conn.execute(
+        "UPDATE stories SET updated_at=?1 WHERE id=?2",
+        rusqlite::params![now, story_id],
+    )?;
+    Ok(())
+}

@@ -55,7 +55,12 @@ src/                      TypeScript SPA
 src-tauri/
   src/lib.rs              app setup, media protocol, command registry
   src/db.rs               schema/migrations, SQLite open
-  src/models.rs           row structs + page DTOs + settings
+  src/models/             shared Rust models (re-exported from mod.rs)
+    rows.rs               persisted row structs
+    pages.rs              page/view DTOs
+    responses.rs          command response types
+    settings.rs           Settings + defaults
+    constants.rs          model/status constants
   src/state.rs            shared AppState
   src/config.rs           app-data paths, config.json, env overrides
   src/delta.rs             Quill delta text/quote/splice helpers
@@ -65,10 +70,11 @@ src-tauri/
   src/commands/           thin Tauri command adapters
   src/store/              SQL queries, row mappers, typed loaders
     mod.rs                dynamic IN-clause query/execute helpers
-    stories.rs            story rows/loaders
-    scenes.rs             scene rows/loaders
+    stories.rs            story rows/loaders + touch_story
+    scenes.rs             scene rows/loaders + insert_scene
     chat.rs               chat + message persistence
   src/services/           domain operation modules
+    scenes.rs             scene load/save/create/reorder/trash/restore/delete
     snapshots.rs          snapshot save/restore/delete + auto-snapshots
   src/characters/         character records, evaluation, services,
                           page/AI presenters, character tests
@@ -153,6 +159,13 @@ directory. On macOS:
   `store/`, domain operations in `services/` or `characters/`, media path and
   cleanup helpers in `media.rs`, and backup logic in `backup/`. `status.rs` is
   only for status computation, not repository loaders.
+- Scene commands (`commands/scenes.rs`) delegate to `services/scenes.rs` for
+  editor loading, saves, reorder, trash/restore policy, and media-aware deletion;
+  shared scene/story write helpers (`insert_scene`, `touch_story`) live in
+  `store/`.
+- Shared model types stay split under `src/models/` (`rows`, `pages`,
+  `responses`, `settings`, `constants`) and are re-exported from
+  `src/models/mod.rs`; keep existing `crate::models::*` imports working.
 - Tauri commands are called by name exactly as registered. There is no HTTP
   routing layer.
 - `AppState` is cheaply cloneable (`Arc` fields). Background AI work clones it

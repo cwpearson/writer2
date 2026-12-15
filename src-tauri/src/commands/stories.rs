@@ -5,12 +5,12 @@ use chrono::{DateTime, Datelike, Duration, Local, Utc};
 use rusqlite::{Connection, params};
 use tauri::State;
 
-use crate::commands::insert_scene;
 use crate::db;
 use crate::media;
 use crate::models::{CreateStoryResponse, HomePage, Story, StoryGroup};
 use crate::state::AppState;
 use crate::store;
+use crate::store::scenes::insert_scene;
 use crate::store::stories::row_to_story;
 
 fn parse_time(raw: &str) -> DateTime<Utc> {

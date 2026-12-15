@@ -7,9 +7,6 @@ pub mod settings;
 pub mod snapshots;
 pub mod stories;
 
-use rusqlite::Connection;
-
-use crate::models::{EMPTY_DELTA, Scene};
 use crate::state::AppState;
 
 pub use crate::store::stories::require_active_story;
@@ -20,24 +17,4 @@ pub fn require_ai(state: &AppState) -> Result<(), String> {
     } else {
         Err("not found".into())
     }
-}
-
-pub fn insert_scene(conn: &Connection, story_id: i64, position: i64) -> rusqlite::Result<Scene> {
-    let now = crate::db::now();
-    conn.execute(
-        "INSERT INTO scenes (story_id, summary, position, body_delta, notes_delta, version, trashed, created_at, updated_at)
-         VALUES (?1, '', ?2, ?3, ?4, 1, 0, ?5, ?5)",
-        rusqlite::params![story_id, position, EMPTY_DELTA, EMPTY_DELTA, now],
-    )?;
-    crate::store::scenes::load_scene(conn, conn.last_insert_rowid())?
-        .ok_or(rusqlite::Error::QueryReturnedNoRows)
-}
-
-pub fn touch_story(conn: &Connection, story_id: i64) -> rusqlite::Result<()> {
-    let now = crate::db::now();
-    conn.execute(
-        "UPDATE stories SET updated_at=?1 WHERE id=?2",
-        rusqlite::params![now, story_id],
-    )?;
-    Ok(())
 }
