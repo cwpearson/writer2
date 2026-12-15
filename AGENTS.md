@@ -20,7 +20,7 @@ npm install
 npm run tauri dev        # desktop development
 npm run build            # tsc --noEmit + Vite production build
 cd src-tauri
-cargo test               # 38+ backend tests
+cargo test               # 59+ backend tests
 cargo fmt --check
 cargo clippy --all-targets
 ```
@@ -36,11 +36,22 @@ src/                      TypeScript SPA
   router.ts               hash routes
   api.ts                  typed invoke wrappers, run event subscription
   types.ts                DTOs shared with Rust serde structs
+  session.ts              in-memory scene drafts + serialized flush
+  lifecycle.ts            active-page flush hook for route changes/quit
   components/
     dialogs.ts            in-app prompt/confirm/alert replacements
     nav.ts                shared page header
-    trace.ts              AI run trace + streaming helper
-  pages/                  home, story, settings, snapshots, AI pages
+    trace.ts              AI run trace view + streaming helper
+    scenePane.ts          scene list, reorder, trash/restore controls
+    chatMessage.ts        chat message DOM + live assistant view
+  editor/
+    quill.ts              Quill setup, LocalImage blot, toolbar, image upload
+    prefs.ts              localStorage pane/text-size/last-scene prefs
+    saveController.ts     debounce/retry/periodic/lifecycle save policy
+  chat/
+    transcriptController.ts chat transcript render, streaming, inline edit
+  pages/                  page composition (home, story, settings,
+                          snapshots, AI pages)
 src-tauri/
   src/lib.rs              app setup, media protocol, command registry
   src/db.rs               schema/migrations, SQLite open
@@ -48,10 +59,28 @@ src-tauri/
   src/state.rs            shared AppState
   src/config.rs           app-data paths, config.json, env overrides
   src/delta.rs             Quill delta text/quote/splice helpers
-  src/status.rs            claim/source/summary status resolution
-  src/runs.rs              in-memory AI run registry + events
-  src/commands/            Tauri command handlers
-  src/ai/                  OpenRouter client, harness, tools, workflows
+  src/media.rs            media paths/filenames, cleanup, snapshot dirs
+  src/status.rs           claim/source/summary status computation only
+  src/runs.rs             in-memory AI run registry + events
+  src/commands/           thin Tauri command adapters
+  src/store/              SQL queries, row mappers, typed loaders
+    mod.rs                dynamic IN-clause query/execute helpers
+    stories.rs            story rows/loaders
+    scenes.rs             scene rows/loaders
+    chat.rs               chat + message persistence
+  src/services/           domain operation modules
+    snapshots.rs          snapshot save/restore/delete + auto-snapshots
+  src/characters/         character records, evaluation, services,
+                          page/AI presenters, character tests
+  src/backup/             export/import archive, database, and service
+  src/ai/
+    protocol.rs           OpenRouter wire types + serde helpers
+    client.rs             LlmClient trait, blocking adapter, config mapping
+    transport/openrouter.rs OpenRouter HTTP + SSE transport
+    runtime.rs            run spawning/lifecycle/budget/model defaults
+    harness.rs            tool loop, compaction, budgets
+    tools/                tool schemas/handlers (character/ split by role)
+    workflows.rs          characters/plot/what's-next/chat workflows
 ```
 
 ## Data and settings
@@ -88,8 +117,15 @@ directory. On macOS:
   toolbar module without `handlers`, causing
   `undefined is not an object (evaluating 'this.handlers[e]=t')`.
 - **Quill images:** stock Quill sanitizes image URLs to `http`, `https`, and
-  `data`, which rejects the custom media scheme. `src/pages/story.ts` registers
+  `data`, which rejects the custom media scheme. `src/editor/quill.ts` registers
   a `LocalImage` blot allowing `writer-media://`. Keep that override.
+- **Editor composition:** `pages/story.ts` composes `buildScenePane`,
+  `editor/quill.ts`, `editor/prefs.ts`, `editor/saveController.ts`, and
+  `StorySession`. Keep debounce/retry/periodic/visibility/lifecycle save policy
+  in `SaveController`, and localStorage keys in `editor/prefs.ts`.
+- **Chat composition:** `pages/chat.ts` delegates transcript rendering,
+  streaming, and inline user-message editing to `ChatTranscriptController`;
+  message DOM views live in `components/chatMessage.ts`.
 - **Local assets only:** Quill, its resize module, and CSS are bundled through
   npm/Vite. Do not reintroduce CDN links.
 - **Routing:** the app uses hash routes (`#/stories/1/scene/2`) so it works
@@ -113,6 +149,10 @@ directory. On macOS:
 - Commands live in `src-tauri/src/commands/`, are registered in
   `src-tauri/src/lib.rs`, and return `Result<T, String>`. Keep errors as the
   short user-facing strings the frontend displays.
+- Keep command handlers thin adapters: SQL/row mappers/loaders belong in
+  `store/`, domain operations in `services/` or `characters/`, media path and
+  cleanup helpers in `media.rs`, and backup logic in `backup/`. `status.rs` is
+  only for status computation, not repository loaders.
 - Tauri commands are called by name exactly as registered. There is no HTTP
   routing layer.
 - `AppState` is cheaply cloneable (`Arc` fields). Background AI work clones it
@@ -123,6 +163,11 @@ directory. On macOS:
 - Snapshots store authored state only (`snapshotData`: story title, scenes,
   media rows) and copy image bytes under `media/snapshots/<id>/`. AI-derived
   tables are intentionally excluded. A restore snapshots the live state first.
+  Persistence lives in `services/snapshots.rs`; snapshot commands are adapters.
+- `backup/` splits export/import into archive read/write + manifest/path
+  validation (`archive.rs`), SQLite backup/restore/validation (`database.rs`),
+  and staged import/rollback orchestration (`service.rs`). Exported archives
+  include `writer.db`, `media/`, and (when present) `config.json`.
 - Manual scene saves intentionally do **not** use optimistic concurrency
   checks: the app is single-window. `scene.version` still increments and is
   meaningful for AI summary/claim staleness and the AI `edit_scene` conflict
@@ -147,6 +192,15 @@ directory. On macOS:
 - The OpenRouter client uses blocking `tauri::async_runtime::block_on` on
   dedicated worker threads. Do not call that code from inside an async Tauri
   command/runtime thread.
+- Keep the AI layers separated: `protocol.rs` holds wire types/serde helpers,
+  `transport/openrouter.rs` handles HTTP + SSE, `client.rs` owns the
+  `LlmClient` trait/blocking adapter/config mapping, and `runtime.rs` owns run
+  spawning/lifecycle/budgets. Workflows launch runs through `spawn_ai_run`.
+- Character domain operations and source resolution live in `characters/`
+  (`domain.rs`, `store.rs`, `service.rs`), with separate page and AI presenters
+  (`page_view.rs`, `ai_view.rs`). AI character tools under
+  `ai/tools/character/` are adapters over that module; keep the page/AI view
+  split so unavailable sources stay hidden from model-facing JSON.
 - AI workflows must preserve the existing guarantees:
   - character claims cite verbatim scene quotes; sources store rune offsets and
     the scene version at capture time;
