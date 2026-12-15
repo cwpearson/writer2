@@ -1,3 +1,5 @@
+use std::collections::HashSet;
+
 use serde_json::{Value, json};
 
 #[derive(Debug, Clone, Copy)]
@@ -45,6 +47,46 @@ pub fn delta_raw_text(raw: &str) -> String {
 
 pub fn delta_text(raw: &str) -> String {
     delta_raw_text(raw).trim().to_string()
+}
+
+fn collect_local_media_ids(value: &Value, ids: &mut HashSet<i64>) {
+    match value {
+        Value::String(text) => {
+            if let Some(rest) = text.strip_prefix("writer-media://localhost/") {
+                let id = rest
+                    .split(['/', '?', '#'])
+                    .next()
+                    .and_then(|part| part.parse::<i64>().ok());
+                if let Some(id) = id
+                    && id > 0
+                {
+                    ids.insert(id);
+                }
+            }
+        }
+        Value::Array(items) => {
+            for item in items {
+                collect_local_media_ids(item, ids);
+            }
+        }
+        Value::Object(map) => {
+            for item in map.values() {
+                collect_local_media_ids(item, ids);
+            }
+        }
+        _ => {}
+    }
+}
+
+/// Collects local media ids referenced by a delta. Returns `None` when the
+/// delta itself is malformed so garbage collection can abort instead of
+/// treating a broken scene as having no images.
+pub fn local_media_ids(raw: &str) -> Option<HashSet<i64>> {
+    let value: Value = serde_json::from_str(raw).ok()?;
+    value.get("ops").and_then(Value::as_array)?;
+    let mut ids = HashSet::new();
+    collect_local_media_ids(&value, &mut ids);
+    Some(ids)
 }
 
 pub fn word_count(text: &str) -> i64 {
@@ -333,6 +375,24 @@ mod tests {
         let raw = r#"{"ops":[{"insert":"a"},{"insert":{"image":"x"}},{"insert":"b"}]}"#;
         let err = replace_delta_range(raw, 1, 2, "z").unwrap_err();
         assert!(err.contains("embedded object"));
+    }
+
+    #[test]
+    fn extracts_local_media_ids() {
+        let raw = r#"{"ops":[
+            {"insert":"see "},
+            {"insert":{"image":"writer-media://localhost/12"}},
+            {"insert":" and "},
+            {"insert":{"image":"writer-media://localhost/7/extra?x=1"}},
+            {"insert":{"image":"https://example.com/3.png"}}
+        ]}"#;
+        let ids = local_media_ids(raw).unwrap();
+        assert_eq!(ids.len(), 2);
+        assert!(ids.contains(&12));
+        assert!(ids.contains(&7));
+        assert!(local_media_ids(r#"{"ops":[]}"#).unwrap().is_empty());
+        assert!(local_media_ids("not json").is_none());
+        assert!(local_media_ids(r#"{"no_ops":[]}"#).is_none());
     }
 
     #[test]

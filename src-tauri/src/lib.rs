@@ -119,8 +119,11 @@ pub fn run() {
             let paths =
                 config::Paths::resolve(data_dir).map_err(Box::<dyn std::error::Error>::from)?;
             let settings = config::load_settings(&paths.config_path);
-            let conn = db::open(&paths.db_path, &paths.media_dir)
+            let mut conn = db::open(&paths.db_path, &paths.media_dir)
                 .map_err(|err| Box::<dyn std::error::Error>::from(err.to_string()))?;
+            if let Err(err) = services::media::collect_garbage(&mut conn, &paths.media_dir) {
+                eprintln!("media cleanup skipped: {err}");
+            }
             let runs = runs::RunRegistry::new(app.handle().clone());
             app.manage(state::AppState::new(conn, settings, paths, runs));
             #[cfg(target_os = "macos")]
