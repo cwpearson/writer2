@@ -1,4 +1,4 @@
-use rusqlite::{Connection, OptionalExtension, params};
+use rusqlite::{Connection, OptionalExtension};
 use tauri::State;
 
 use crate::db;
@@ -197,72 +197,6 @@ pub fn start_whatsnext_run(
     }
     let run = crate::ai::launch_whatsnext(state.inner(), story_id);
     Ok(StartRunResponse { run_id: run.id })
-}
-
-// Re-export helpers used by the AI module.
-pub(crate) use self::internal::{chat_messages, load_chat};
-
-mod internal {
-    use super::*;
-
-    pub fn load_chat(conn: &Connection, story_id: i64, chat_id: i64) -> Result<Chat, String> {
-        conn.query_row(
-            "SELECT id, story_id, title, created_at, updated_at FROM chats WHERE id=?1 AND story_id=?2",
-            params![chat_id, story_id],
-            |row| {
-                Ok(Chat {
-                    id: row.get(0)?,
-                    story_id: row.get(1)?,
-                    title: row.get(2)?,
-                    created_at: row.get(3)?,
-                    updated_at: row.get(4)?,
-                })
-            },
-        )
-        .optional()
-        .map_err(|err| err.to_string())?
-        .ok_or_else(|| "not found".to_string())
-    }
-
-    pub fn chat_messages(conn: &Connection, chat_id: i64) -> Result<Vec<ChatMessage>, String> {
-        let mut stmt = conn
-            .prepare(
-                "SELECT id, chat_id, position, role, content, trace, created_at
-                 FROM chat_messages WHERE chat_id=?1 ORDER BY position, id",
-            )
-            .map_err(|err| err.to_string())?;
-        let rows = stmt
-            .query_map([chat_id], |row| {
-                Ok(ChatMessage {
-                    id: row.get(0)?,
-                    chat_id: row.get(1)?,
-                    position: row.get(2)?,
-                    role: row.get(3)?,
-                    content: row.get(4)?,
-                    trace: row.get(5)?,
-                    created_at: row.get(6)?,
-                })
-            })
-            .map_err(|err| err.to_string())?;
-        Ok(rows.filter_map(Result::ok).collect())
-    }
-}
-
-pub(crate) fn trace_for_message(row: &ChatMessage) -> Vec<TraceEntry> {
-    if row.trace.trim().is_empty() {
-        return Vec::new();
-    }
-    serde_json::from_str(&row.trace).unwrap_or_default()
-}
-
-pub(crate) fn chat_message_view(row: ChatMessage) -> ChatMessageView {
-    let trace = trace_for_message(&row);
-    ChatMessageView {
-        id: row.id,
-        role: row.role,
-        content: row.content,
-        trace,
-    }
 }
 
 // Keep the unused imports that are part of the public module surface.

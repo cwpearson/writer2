@@ -6,8 +6,10 @@ mod db;
 mod delta;
 mod models;
 mod runs;
+mod services;
 mod state;
 mod status;
+mod store;
 mod version;
 
 use std::sync::Arc;

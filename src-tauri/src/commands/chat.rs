@@ -1,18 +1,33 @@
-use rusqlite::params;
 use tauri::State;
 
-use crate::commands::ai::{chat_message_view, chat_messages, load_chat, trace_for_message};
-use crate::db;
 use crate::models::*;
 use crate::runs::WORKFLOW_CHAT;
 use crate::state::AppState;
 use crate::status::{active_scenes, load_story};
+use crate::store::chat as chat_store;
 
 fn require_ai(state: &AppState) -> Result<(), String> {
     if state.ai_enabled() {
         Ok(())
     } else {
         Err("not found".into())
+    }
+}
+
+fn trace_for_message(row: &ChatMessage) -> Vec<TraceEntry> {
+    if row.trace.trim().is_empty() {
+        return Vec::new();
+    }
+    serde_json::from_str(&row.trace).unwrap_or_default()
+}
+
+fn chat_message_view(row: ChatMessage) -> ChatMessageView {
+    let trace = trace_for_message(&row);
+    ChatMessageView {
+        id: row.id,
+        role: row.role,
+        content: row.content,
+        trace,
     }
 }
 
@@ -37,26 +52,7 @@ pub fn get_chat_page(
         .map(|scene| scene.id)
         .unwrap_or(0);
 
-    let mut stmt = conn
-        .prepare(
-            "SELECT id, story_id, title, created_at, updated_at FROM chats
-             WHERE story_id=?1 ORDER BY updated_at DESC, id DESC",
-        )
-        .map_err(|err| err.to_string())?;
-    let chats: Vec<Chat> = stmt
-        .query_map([story_id], |row| {
-            Ok(Chat {
-                id: row.get(0)?,
-                story_id: row.get(1)?,
-                title: row.get(2)?,
-                created_at: row.get(3)?,
-                updated_at: row.get(4)?,
-            })
-        })
-        .map_err(|err| err.to_string())?
-        .filter_map(Result::ok)
-        .collect();
-    drop(stmt);
+    let chats = chat_store::list_chats(&conn, story_id)?;
 
     let selected = if let Some(id) = chat_id {
         Some(
@@ -86,7 +82,7 @@ pub fn get_chat_page(
     let mut messages = Vec::new();
     let mut run_id = None;
     if let Some(chat) = &selected {
-        messages = chat_messages(&conn, chat.id)?
+        messages = chat_store::chat_messages(&conn, chat.id)?
             .into_iter()
             .map(chat_message_view)
             .collect();
@@ -115,8 +111,8 @@ pub fn get_chat_transcript(
 ) -> Result<ChatTranscript, String> {
     require_ai(&state)?;
     let conn = state.db.lock().unwrap();
-    let chat = load_chat(&conn, story_id, chat_id)?;
-    let messages = chat_messages(&conn, chat_id)?
+    let chat = chat_store::load_chat(&conn, story_id, chat_id)?;
+    let messages = chat_store::chat_messages(&conn, chat_id)?
         .into_iter()
         .map(chat_message_view)
         .collect();
@@ -141,29 +137,14 @@ pub fn create_chat(state: State<'_, AppState>, story_id: i64) -> Result<i64, Str
     if story.trashed {
         return Err("not found".into());
     }
-    let now = db::now();
-    conn.execute(
-        "INSERT INTO chats (story_id, title, created_at, updated_at) VALUES (?1, '', ?2, ?2)",
-        params![story_id, now],
-    )
-    .map_err(|err| err.to_string())?;
-    Ok(conn.last_insert_rowid())
+    chat_store::create_chat(&conn, story_id)
 }
 
 #[tauri::command]
 pub fn delete_chat(state: State<'_, AppState>, story_id: i64, chat_id: i64) -> Result<(), String> {
     require_ai(&state)?;
     let conn = state.db.lock().unwrap();
-    let changed = conn
-        .execute(
-            "DELETE FROM chats WHERE id=?1 AND story_id=?2",
-            params![chat_id, story_id],
-        )
-        .map_err(|err| err.to_string())?;
-    if changed == 0 {
-        return Err("not found".into());
-    }
-    Ok(())
+    chat_store::delete_chat(&conn, story_id, chat_id)
 }
 
 #[tauri::command]

@@ -2,13 +2,11 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 
 use super::{Tool, ToolCtx, decode_args, load_active_scene, make_tool, schema};
-use crate::commands::snapshots::save_snapshot;
 use crate::db;
 use crate::delta::{delta_raw_text, delta_text, first_n, match_rune_offsets, replace_delta_range};
 use crate::models::Scene;
+use crate::services::snapshots::snapshot_before_ai_edit;
 use crate::status::row_to_scene;
-
-const AUTO_SNAPSHOT_NOTE: &str = "Auto-snapshot before AI scene edit";
 
 #[derive(Deserialize)]
 struct EditSceneArgs {
@@ -56,13 +54,8 @@ fn edit_scene(ctx: &mut ToolCtx, raw: &str) -> Result<Value, String> {
     if !ctx.snapshotted {
         {
             let mut conn = ctx.lock();
-            save_snapshot(
-                &mut conn,
-                ctx.media_dir.as_path(),
-                ctx.story_id,
-                AUTO_SNAPSHOT_NOTE,
-            )
-            .map_err(|err| format!("could not snapshot before editing: {err}"))?;
+            snapshot_before_ai_edit(&mut conn, ctx.media_dir.as_path(), ctx.story_id)
+                .map_err(|err| format!("could not snapshot before editing: {err}"))?;
         }
         ctx.snapshotted = true;
     }
