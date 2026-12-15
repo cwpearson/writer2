@@ -1,18 +1,11 @@
 import { api, errorMessage } from "../api";
 import type { AppContext } from "../main";
-import type { ChatMessageView, ChatPage, TraceEntry } from "../types";
+import type { ChatPage } from "../types";
 import { createNav, setRunStatus } from "../components/nav";
-import { connectRun, traceEntryElement } from "../components/trace";
 import { navigate } from "../router";
 import type { Route } from "../router";
 import { askConfirm } from "../components/dialogs";
-
-interface MessageLike {
-  id: number;
-  role: string;
-  content: string;
-  trace?: TraceEntry[];
-}
+import { ChatTranscriptController } from "../chat/transcriptController";
 
 export async function renderChat(
   root: HTMLElement,
@@ -20,7 +13,6 @@ export async function renderChat(
   _ctx: AppContext,
 ): Promise<() => void> {
   let disposed = false;
-  let stopRun: (() => void) | undefined;
   let busy = false;
 
   const storyId = route.storyId;
@@ -132,45 +124,6 @@ export async function renderChat(
     window.scrollTo(0, document.body.scrollHeight);
   }
 
-  function messageElement(message: MessageLike): HTMLLIElement {
-    const li = document.createElement("li");
-    li.className = `chat-msg chat-${message.role}`;
-    if (message.id) li.dataset.id = String(message.id);
-    const role = document.createElement("div");
-    role.className = "chat-role";
-    role.textContent = message.role === "user" ? "You" : "Assistant";
-    const text = document.createElement("div");
-    text.className = "chat-text";
-    text.textContent = message.content;
-    li.append(role, text);
-    if (message.role === "user") {
-      const edit = document.createElement("button");
-      edit.type = "button";
-      edit.className = "chat-edit secondary";
-      edit.textContent = "Edit";
-      edit.dataset.id = message.id ? String(message.id) : "";
-      li.append(edit);
-    } else if (message.trace && message.trace.length > 0) {
-      const tools = document.createElement("details");
-      tools.className = "chat-tools";
-      const summary = document.createElement("summary");
-      summary.textContent = "Activity";
-      const list = document.createElement("ol");
-      list.className = "chat-trace";
-      for (const entry of message.trace) {
-        list.append(traceEntryElement(entry));
-      }
-      tools.append(summary, list);
-      li.append(tools);
-    }
-    return li;
-  }
-
-  function renderMessages(messages: ChatMessageView[]): void {
-    transcript.replaceChildren(...messages.map(messageElement));
-    scrollToBottom();
-  }
-
   function updateSidebar(id: number, title: string): void {
     const link = chatList.querySelector<HTMLAnchorElement>(
       `.chat-item[data-id="${id}"] a`,
@@ -186,92 +139,15 @@ export async function renderChat(
     }
   }
 
-  interface LiveAssistant {
-    text: HTMLDivElement;
-    tools: HTMLDetailsElement;
-    list: HTMLOListElement;
-  }
-
-  function liveAssistant(): LiveAssistant {
-    const li = document.createElement("li");
-    li.className = "chat-msg chat-assistant chat-live";
-    const role = document.createElement("div");
-    role.className = "chat-role";
-    role.textContent = "Assistant";
-    const text = document.createElement("div");
-    text.className = "chat-text";
-    const tools = document.createElement("details");
-    tools.className = "chat-tools";
-    tools.hidden = true;
-    const summary = document.createElement("summary");
-    summary.textContent = "Activity";
-    const list = document.createElement("ol");
-    list.className = "chat-trace";
-    tools.append(summary, list);
-    li.append(role, text, tools);
-    transcript.append(li);
-    scrollToBottom();
-    return { text, tools, list };
-  }
-
-  function appendTrace(live: LiveAssistant, entry: TraceEntry): void {
-    live.list.append(traceEntryElement(entry));
-    live.tools.hidden = false;
-    scrollToBottom();
-  }
-
-  function setLiveLog(live: LiveAssistant, entries: TraceEntry[]): void {
-    live.list.replaceChildren(...entries.map(traceEntryElement));
-    live.tools.hidden = entries.length === 0;
-  }
-
-  async function refresh(chatID: number): Promise<void> {
-    try {
-      const data = await api.getChatTranscript(storyId, chatID);
-      if (disposed) return;
-      renderMessages(data.messages);
-      updateSidebar(data.id, data.title);
-    } catch {
-      // Keep the optimistic/live view in place if the refresh fails.
-    }
-  }
-
-  // stream renders a run's assistant reply as it arrives, then refreshes the
-  // transcript from the server so the persisted message is shown verbatim.
-  function stream(chatID: number, runID: string): void {
-    stopRun?.();
-    const live = liveAssistant();
-    setRunStatus(runStatusEl, "Thinking…");
-    stopRun = connectRun(storyId, runID, {
-      onSnapshot(run) {
-        if (run.content) live.text.textContent = run.content;
-        setLiveLog(live, run.log);
-        setRunStatus(runStatusEl, run.status);
-      },
-      onDelta(text) {
-        live.text.textContent += text;
-        scrollToBottom();
-      },
-      onTrace(entry) {
-        appendTrace(live, entry);
-      },
-      onDone(run) {
-        setRunStatus(
-          runStatusEl,
-          run.status === "failed" ? run.error || "failed" : "done",
-        );
-        void refresh(chatID).finally(() => {
-          if (!disposed) setBusy(false);
-        });
-      },
-      onError() {
-        setRunStatus(runStatusEl, "Connection lost");
-        void refresh(chatID).finally(() => {
-          if (!disposed) setBusy(false);
-        });
-      },
-    });
-  }
+  const chatTranscript = new ChatTranscriptController({
+    storyId,
+    transcript,
+    runStatusEl,
+    getActiveChatId: () => activeChatID,
+    isBusy: () => busy,
+    setBusy,
+    onChatRefreshed: (chat) => updateSidebar(chat.id, chat.title),
+  });
 
   async function ensureChat(): Promise<number> {
     if (activeChatID) return activeChatID;
@@ -291,15 +167,13 @@ export async function renderChat(
     try {
       const chatID = await ensureChat();
       if (disposed) return;
-      transcript.append(
-        messageElement({ id: 0, role: "user", content }),
-      );
+      chatTranscript.appendMessage({ id: 0, role: "user", content });
       input.value = "";
       input.style.height = "auto";
       scrollToBottom();
       const response = await api.sendChatMessage(storyId, chatID, content);
       if (disposed) return;
-      stream(chatID, response.run_id);
+      chatTranscript.startRun(chatID, response.run_id);
     } catch (error) {
       if (disposed) return;
       setRunStatus(runStatusEl, errorMessage(error));
@@ -321,71 +195,6 @@ export async function renderChat(
       event.preventDefault();
       form.requestSubmit();
     }
-  });
-
-  function removeAfter(node: Element): void {
-    let next = node.nextElementSibling;
-    while (next) {
-      const following = next.nextElementSibling;
-      next.remove();
-      next = following;
-    }
-  }
-
-  function beginEdit(li: HTMLElement): void {
-    const id = Number(li.dataset.id);
-    if (!id) return;
-    const text = li.querySelector<HTMLElement>(".chat-text")?.textContent ?? "";
-    li.replaceChildren();
-    const textarea = document.createElement("textarea");
-    textarea.className = "chat-edit-input";
-    textarea.value = text;
-    const actions = document.createElement("div");
-    actions.className = "chat-edit-actions";
-    const save = document.createElement("button");
-    save.type = "button";
-    save.textContent = "Save & resend";
-    const cancel = document.createElement("button");
-    cancel.type = "button";
-    cancel.className = "secondary";
-    cancel.textContent = "Cancel";
-    actions.append(save, cancel);
-    li.append(textarea, actions);
-    textarea.focus();
-    cancel.onclick = () => {
-      if (activeChatID) void refresh(activeChatID);
-    };
-    save.onclick = async () => {
-      const content = textarea.value.trim();
-      const chatID = activeChatID;
-      if (!content || !chatID || busy) return;
-      setBusy(true);
-      setRunStatus(runStatusEl, "Updating…");
-      try {
-        const response = await api.editChatMessage(
-          storyId,
-          chatID,
-          id,
-          content,
-        );
-        if (disposed) return;
-        removeAfter(li);
-        stream(chatID, response.run_id);
-      } catch (error) {
-        if (disposed) return;
-        setRunStatus(runStatusEl, errorMessage(error));
-        setBusy(false);
-      }
-    };
-  }
-
-  transcript.addEventListener("click", (event) => {
-    const target = event.target;
-    if (!(target instanceof Element)) return;
-    const button = target.closest<HTMLButtonElement>(".chat-edit");
-    if (!button || busy) return;
-    const li = button.closest<HTMLElement>(".chat-msg");
-    if (li) beginEdit(li);
   });
 
   async function handleSidebarClick(event: MouseEvent): Promise<void> {
@@ -426,17 +235,16 @@ export async function renderChat(
     }
   };
 
-  transcript.append(...page.messages.map(messageElement));
+  chatTranscript.renderMessages(page.messages, false);
 
   // Reconnect to an in-flight reply if the page loaded mid-run.
   if (page.run_id && activeChatID) {
     setBusy(true);
-    stream(activeChatID, page.run_id);
+    chatTranscript.startRun(activeChatID, page.run_id);
   }
 
   return () => {
     disposed = true;
-    stopRun?.();
-    stopRun = undefined;
+    chatTranscript.dispose();
   };
 }

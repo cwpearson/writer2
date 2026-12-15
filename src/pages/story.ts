@@ -1,104 +1,47 @@
-import Quill from "quill";
-import QuillResize from "quill-resize-module";
-import { open } from "@tauri-apps/plugin-dialog";
-
-import { api, errorMessage } from "../api";
+import { api } from "../api";
 import type { AppContext } from "../main";
-import { navigate } from "../router";
-import type { EditorPage, Scene } from "../types";
+import type { EditorPage } from "../types";
 import { createNav } from "../components/nav";
-import { askConfirm, showAlert } from "../components/dialogs";
-import { registerFlush } from "../lifecycle";
+import { buildScenePane } from "../components/scenePane";
 import { StorySession } from "../session";
+import {
+  attachImageUpload,
+  buildToolbar,
+  createSceneEditors,
+} from "../editor/quill";
+import {
+  NOTES_VISIBLE_KEY,
+  rememberPaneVisible,
+  rememberScene,
+  rememberTextSize,
+  readLastScene,
+  readPaneVisible,
+  readTextSize,
+  SCENES_VISIBLE_KEY,
+} from "../editor/prefs";
+import { SaveController } from "../editor/saveController";
+import type { SaveStatus } from "../editor/saveController";
 
-Quill.register("modules/resize", QuillResize);
+const SAVE_STATUS_TEXT: Record<SaveStatus, string> = {
+  saved: "Saved",
+  unsaved: "Unsaved",
+  saving: "Saving…",
+  failed: "Save failed — retrying…",
+};
 
-// Quill's stock image blot only allows http(s)/data URLs. Local media is served
-// through a custom Tauri protocol, so extend the blot to permit that scheme.
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-const StockImage = Quill.import("formats/image") as any;
-class LocalImage extends StockImage {
-  static sanitize(url: string): string {
-    return url.startsWith("writer-media://") ? url : StockImage.sanitize(url);
-  }
-}
-Quill.register("formats/image", LocalImage, true);
-
-const TEXT_SIZE_KEY = "writer.mainEditorFontSize";
-const SCENES_VISIBLE_KEY = "writer.showScenes";
-const NOTES_VISIBLE_KEY = "writer.showNotes";
-const LAST_SCENE_PREFIX = "writer.lastScene.";
-
-function readPaneVisible(key: string, fallback: boolean): boolean {
-  const value = localStorage.getItem(key);
-  return value === null ? fallback : value === "1";
-}
-
-function rememberPaneVisible(key: string, visible: boolean): void {
-  try {
-    localStorage.setItem(key, visible ? "1" : "0");
-  } catch {
-    // Pane visibility is a convenience; the editor still works without storage.
-  }
-}
-
-function readLastScene(storyId: number): number | undefined {
-  const value = Number(localStorage.getItem(`${LAST_SCENE_PREFIX}${storyId}`));
-  return Number.isInteger(value) && value > 0 ? value : undefined;
-}
-
-function rememberScene(storyId: number, sceneId: number): void {
-  try {
-    localStorage.setItem(`${LAST_SCENE_PREFIX}${storyId}`, String(sceneId));
-  } catch {
-    // Resuming is a convenience; the editor still works without storage.
-  }
-}
-
-function sceneLabel(scene: Scene): string {
-  return scene.summary.trim() || "Untitled scene";
-}
-
-function buildToolbar(): HTMLElement {
-  const toolbar = document.createElement("div");
-  toolbar.id = "toolbar";
-  const formats = document.createElement("span");
-  formats.className = "ql-formats";
-  for (const button of [
-    ["ql-bold", undefined],
-    ["ql-italic", undefined],
-    ["ql-underline", undefined],
-    ["ql-header", "1"],
-    ["ql-align", ""],
-    ["ql-align", "center"],
-    ["ql-align", "right"],
-    ["ql-image", undefined],
-  ] as const) {
-    const el = document.createElement("button");
-    el.className = button[0];
-    if (button[1] !== undefined) el.setAttribute("value", button[1]);
-    formats.append(el);
-  }
-  toolbar.append(formats);
-  return toolbar;
-}
-
-function buildEditorShell(): {
+function buildEditorShell(scenePane: HTMLElement): {
   workspace: HTMLElement;
-  scenePane: HTMLElement;
-  editor: HTMLElement;
-  notesPane: HTMLElement;
+  toolbarElement: HTMLElement;
   bodyElement: HTMLElement;
   notesElement: HTMLElement;
 } {
   const workspace = document.createElement("main");
   workspace.className = "workspace notes-hidden";
 
-  const scenePane = document.createElement("aside");
-  scenePane.id = "scene-pane";
   const editor = document.createElement("section");
   editor.className = "editor";
-  editor.append(buildToolbar());
+  const toolbarElement = buildToolbar();
+  editor.append(toolbarElement);
   const bodyElement = document.createElement("div");
   bodyElement.id = "body-editor";
   editor.append(bodyElement);
@@ -113,141 +56,7 @@ function buildEditorShell(): {
   notesPane.append(notesHeading, notesElement);
 
   workspace.append(scenePane, editor, notesPane);
-  return { workspace, scenePane, editor, notesPane, bodyElement, notesElement };
-}
-
-function buildScenePane(
-  page: EditorPage,
-  reload: () => Promise<void>,
-  flush: () => Promise<void>,
-): HTMLElement {
-  const pane = document.createElement("aside");
-  pane.id = "scene-pane";
-  const addScene = document.createElement("button");
-  addScene.id = "add-scene";
-  addScene.textContent = "Add scene";
-  addScene.onclick = async () => {
-    try {
-      const created = await api.createScene(page.story.id);
-      navigate(`#/stories/${page.story.id}/scene/${created.id}`);
-    } catch (error) {
-      void showAlert(errorMessage(error));
-    }
-  };
-  const list = document.createElement("ol");
-  list.id = "scene-list";
-  for (const scene of page.scenes) {
-    const item = document.createElement("li");
-    item.draggable = true;
-    item.dataset.id = String(scene.id);
-    const link = document.createElement("a");
-    link.href = `#/stories/${page.story.id}/scene/${scene.id}`;
-    link.textContent = sceneLabel(scene);
-    const trash = document.createElement("button");
-    trash.className = "danger trash-scene";
-    trash.title = "Move scene to trash";
-    trash.textContent = "×";
-    trash.onclick = async (event) => {
-      event.preventDefault();
-      event.stopPropagation();
-      if (!(await askConfirm("Move this scene to the trash?", "Trash"))) return;
-      try {
-        // Keep unsaved text in the trashed scene rather than saving after the
-        // scene is no longer writable.
-        await flush();
-        await api.trashScene(page.story.id, scene.id);
-        await reload();
-      } catch (error) {
-        void showAlert(errorMessage(error));
-      }
-    };
-    item.append(link, trash);
-    list.append(item);
-  }
-  list.addEventListener("click", (event) => {
-    const target = event.target as HTMLElement;
-    if (target.closest("a, button")) return;
-    const item = target.closest("li");
-    const anchor = item?.querySelector("a");
-    if (anchor) location.hash = anchor.getAttribute("href") ?? "";
-  });
-  let dragged: HTMLElement | null = null;
-  list.addEventListener("dragstart", (event) => {
-    dragged = (event.target as HTMLElement).closest("li");
-  });
-  list.addEventListener("dragover", (event) => {
-    event.preventDefault();
-    const target = (event.target as HTMLElement).closest("li");
-    if (target && dragged && target !== dragged) list.insertBefore(dragged, target);
-  });
-  list.addEventListener("dragend", async () => {
-    const ids = [...list.children].map((item) =>
-      Number((item as HTMLElement).dataset.id),
-    );
-    try {
-      await api.reorderScenes(page.story.id, ids);
-    } catch (error) {
-      void showAlert(errorMessage(error));
-    }
-  });
-  pane.append(addScene, list);
-
-  if (page.trashed_scenes.length > 0) {
-    const trash = document.createElement("section");
-    trash.className = "trash";
-    const header = document.createElement("header");
-    const heading = document.createElement("h2");
-    heading.textContent = "Trash";
-    const emptyAll = document.createElement("button");
-    emptyAll.className = "danger";
-    emptyAll.textContent = "Empty all";
-    emptyAll.onclick = async () => {
-      if (!(await askConfirm("Permanently delete every scene in the trash? This cannot be undone.", "Empty trash"))) return;
-      try {
-        await api.emptyTrash(page.story.id);
-        await reload();
-      } catch (error) {
-        void showAlert(errorMessage(error));
-      }
-    };
-    header.append(heading, emptyAll);
-    const trashList = document.createElement("ul");
-    for (const scene of page.trashed_scenes) {
-      const item = document.createElement("li");
-      item.dataset.id = String(scene.id);
-      const label = document.createElement("span");
-      label.textContent = sceneLabel(scene);
-      const restore = document.createElement("button");
-      restore.textContent = "Restore";
-      restore.onclick = async () => {
-        if (!(await askConfirm("Restore this scene?", "Restore"))) return;
-        try {
-          await api.restoreScene(page.story.id, scene.id);
-          await reload();
-        } catch (error) {
-          void showAlert(errorMessage(error));
-        }
-      };
-      const remove = document.createElement("button");
-      remove.className = "danger delete-forever";
-      remove.title = "Delete scene permanently";
-      remove.textContent = "×";
-      remove.onclick = async () => {
-        if (!(await askConfirm("Delete this scene forever? Its text and images cannot be recovered.", "Delete forever"))) return;
-        try {
-          await api.deleteSceneForever(page.story.id, scene.id);
-          await reload();
-        } catch (error) {
-          void showAlert(errorMessage(error));
-        }
-      };
-      item.append(label, restore, remove);
-      trashList.append(item);
-    }
-    trash.append(header, trashList);
-    pane.append(trash);
-  }
-  return pane;
+  return { workspace, toolbarElement, bodyElement, notesElement };
 }
 
 export async function renderStory(
@@ -256,34 +65,18 @@ export async function renderStory(
   ctx: AppContext,
 ): Promise<() => void> {
   let disposed = false;
-  let saveTimer: ReturnType<typeof setTimeout> | undefined;
-  let flushTimer: ReturnType<typeof setInterval> | undefined;
-  let session: StorySession | undefined;
-  let refreshStatus: (() => void) | undefined;
-
-  async function flushAll(): Promise<void> {
-    // A late keystroke can land while a save is in flight. Retry a few times so
-    // navigation never drops content the writer just typed.
-    for (let attempt = 0; attempt < 3; attempt++) {
-      await session?.flush();
-      if (!session?.isDirty()) return;
-    }
-    if (session?.isDirty()) throw new Error("changes are still pending");
-  }
-
-  const onVisibilityChange = () => {
-    if (document.visibilityState === "hidden") {
-      void flushAll().catch(() => {});
-    }
-  };
+  let controller: SaveController | undefined;
 
   async function load(): Promise<void> {
     if (disposed) return;
-    clearTimeout(saveTimer);
-    clearInterval(flushTimer);
-    flushTimer = undefined;
-    await flushAll();
-    if (disposed) return;
+    const previous = controller;
+    if (previous) {
+      previous.stopTimers();
+      await previous.flushAll();
+      if (disposed) return;
+      previous.dispose();
+      controller = undefined;
+    }
     const page = await api.getStoryEditor(
       route.storyId,
       route.sceneId ?? readLastScene(route.storyId),
@@ -292,18 +85,7 @@ export async function renderStory(
     rememberScene(page.story.id, page.scene.id);
     const canonical = `#/stories/${page.story.id}/scene/${page.scene.id}`;
     if (location.hash !== canonical) history.replaceState(null, "", canonical);
-    session = new StorySession(page.story.id, page.scenes);
-    registerFlush(flushAll);
-    // A slow but steady typist never pauses long enough for the debounce;
-    // flush periodically so at most a few seconds of typing is at risk.
-    flushTimer = setInterval(() => {
-      if (!disposed && session?.isDirty()) {
-        void flushAll()
-          .then(() => refreshStatus?.())
-          .catch(() => {});
-      }
-    }, 10_000);
-    refreshStatus = undefined;
+    const session = new StorySession(page.story.id, page.scenes);
     root.replaceChildren();
     root.append(draw(page, session));
   }
@@ -340,12 +122,17 @@ export async function renderStory(
     });
     fragment.append(header);
 
-    const { workspace } = buildEditorShell();
-    const scenePane = buildScenePane(page, load, flushAll);
+    const scenePane = buildScenePane(page, {
+      reload: load,
+      flush: async () => {
+        await controller?.flushAll();
+      },
+    });
+    const { workspace, toolbarElement, bodyElement, notesElement } =
+      buildEditorShell(scenePane);
     const activeSceneLink = scenePane.querySelector<HTMLAnchorElement>(
       `#scene-list li[data-id="${page.scene.id}"] a`,
     );
-    workspace.querySelector("#scene-pane")!.replaceWith(scenePane);
     fragment.append(workspace);
 
     const toggle = (
@@ -385,37 +172,14 @@ export async function renderStory(
       "Show notes",
     );
 
-    const bodyElement = workspace.querySelector<HTMLElement>("#body-editor")!;
-    const notesElement = workspace.querySelector<HTMLElement>("#notes-editor")!;
-    const toolbarElement = workspace.querySelector<HTMLElement>("#toolbar")!;
-    // Pass the element, not a selector: the workspace is still detached while
-    // the page is being built, so document.querySelector would miss it.
-    const body = new Quill(bodyElement, {
-      theme: "snow",
-      modules: { toolbar: toolbarElement, resize: {} },
-    });
-    const notes = new Quill(notesElement, {
-      theme: "snow",
-      modules: { toolbar: false },
-    });
-    const Delta = Quill.import("delta") as new () => {
-      insert(text: string): unknown;
-    };
     const contents = session.contents(page.scene.id);
-    body.setContents(
-      (contents?.body ?? JSON.parse(page.scene.body_delta)) as never,
+    const { body, notes } = createSceneEditors(
+      bodyElement,
+      notesElement,
+      toolbarElement,
+      contents?.body ?? JSON.parse(page.scene.body_delta),
+      contents?.notes ?? JSON.parse(page.scene.notes_delta),
     );
-    notes.setContents(
-      (contents?.notes ?? JSON.parse(page.scene.notes_delta)) as never,
-    );
-    notes.clipboard.addMatcher(Node.ELEMENT_NODE, (_node, delta) => {
-      const text = delta.ops
-        .map((op: { insert?: unknown }) =>
-          typeof op.insert === "string" ? op.insert : "",
-        )
-        .join("");
-      return new Delta().insert(text) as never;
-    });
 
     const mainEditor = bodyElement.querySelector<HTMLElement>(".ql-editor");
     requestAnimationFrame(() => {
@@ -423,7 +187,7 @@ export async function renderStory(
     });
 
     const state = document.createElement("span");
-    state.textContent = "Saved";
+    state.textContent = SAVE_STATUS_TEXT.saved;
     const words = document.createElement("span");
     const edited = document.createElement("span");
     const lastEdit = session.updatedAt(page.scene.id);
@@ -439,12 +203,7 @@ export async function renderStory(
     sizeInput.type = "range";
     sizeInput.min = "50";
     sizeInput.max = "200";
-    const savedSize = Number(localStorage.getItem(TEXT_SIZE_KEY));
-    sizeInput.value = String(
-      Number.isInteger(savedSize) && savedSize >= 50 && savedSize <= 200
-        ? savedSize
-        : 120,
-    );
+    sizeInput.value = String(readTextSize());
     const sizeOutput = document.createElement("output");
     sizeOutput.htmlFor = "editor-text-size";
     sizeControl.append(sizeInput, sizeOutput);
@@ -458,15 +217,14 @@ export async function renderStory(
     };
     applySize(Number(sizeInput.value));
     sizeInput.addEventListener("input", () => {
-      applySize(Number(sizeInput.value));
-      localStorage.setItem(TEXT_SIZE_KEY, sizeInput.value);
+      const value = Number(sizeInput.value);
+      applySize(value);
+      rememberTextSize(value);
     });
 
     const footer = document.createElement("footer");
     footer.append(words, edited, state, sizeControl);
     fragment.append(footer);
-
-    let saving = false;
 
     const countWords = () =>
       body
@@ -485,93 +243,40 @@ export async function renderStory(
       activeSceneLink.textContent =
         session.summary(page.scene.id).trim() || "Untitled scene";
     };
-    refreshStatus = () => {
-      state.textContent = session.isDirty(page.scene.id) ? "Unsaved" : "Saved";
+    const refreshStatus = () => {
+      state.textContent = SAVE_STATUS_TEXT[
+        session.isDirty(page.scene.id) ? "unsaved" : "saved"
+      ];
       const at = session.updatedAt(page.scene.id);
       if (at) edited.textContent = `Last edit: ${new Date(at).toLocaleString()}`;
       updateSceneLabel();
     };
 
-    const save = async (): Promise<void> => {
-      if (disposed || saving) return;
-      clearTimeout(saveTimer);
-      if (!session.isDirty(page.scene.id)) {
-        refreshStatus?.();
-        return;
-      }
-      saving = true;
-      state.textContent = "Saving…";
-      try {
-        await session.flush();
-        refreshStatus?.();
-      } catch {
-        state.textContent = "Save failed — retrying…";
-        if (!disposed) {
-          clearTimeout(saveTimer);
-          saveTimer = setTimeout(() => void save(), 850);
-        }
-        return;
-      } finally {
-        saving = false;
-      }
-      if (session.isDirty(page.scene.id) && !disposed) {
-        clearTimeout(saveTimer);
-        saveTimer = setTimeout(() => void save(), 850);
-      }
-    };
+    const saveController = new SaveController(session, {
+      sceneId: page.scene.id,
+      onStatus: (status) => {
+        state.textContent = SAVE_STATUS_TEXT[status];
+      },
+      onChanged: updateStats,
+      onRefreshed: refreshStatus,
+    });
+    controller = saveController;
 
     const changed = () => {
-      if (disposed) return;
-      if (!session.markDirty(page.scene.id, body.getContents(), notes.getContents())) {
-        return;
-      }
-      state.textContent = "Unsaved";
-      updateStats();
-      clearTimeout(saveTimer);
-      saveTimer = setTimeout(() => void save(), 850);
+      saveController.changed(body.getContents(), notes.getContents());
     };
     body.on("text-change", changed);
     notes.on("text-change", changed);
 
-    (body.getModule("toolbar") as { addHandler: (name: string, fn: () => void) => void }).addHandler("image", () => {
-      void (async () => {
-        const selected = await open({
-          multiple: false,
-          directory: false,
-          filters: [
-            {
-              name: "Images",
-              extensions: ["png", "jpg", "jpeg", "gif", "webp", "svg", "bmp", "avif"],
-            },
-          ],
-        });
-        if (!selected || Array.isArray(selected)) return;
-        try {
-          const uploaded = await api.uploadSceneImage(
-            story.id,
-            page.scene.id,
-            selected,
-          );
-          const at = body.getSelection(true)?.index ?? body.getLength();
-          body.insertEmbed(at, "image", uploaded.url, "user");
-          body.setSelection(at + 1);
-        } catch (error) {
-          void showAlert(errorMessage(error));
-        }
-      })();
-    });
+    attachImageUpload(body, story.id, page.scene.id);
 
     return fragment;
   }
 
   await load();
-  document.addEventListener("visibilitychange", onVisibilityChange);
   return () => {
     disposed = true;
-    refreshStatus = undefined;
-    registerFlush(undefined);
-    document.removeEventListener("visibilitychange", onVisibilityChange);
-    clearTimeout(saveTimer);
-    clearInterval(flushTimer);
+    controller?.dispose();
+    controller = undefined;
   };
 }
