@@ -1,29 +1,19 @@
-use std::time::{Duration, Instant};
+use std::time::Instant;
 
 use super::client::{OpenRouterClient, reasoning_config};
 use super::harness::{HarnessCallbacks, HarnessOptions, run_harness_messages};
 use super::prompts::CHAT_SYSTEM_PROMPT;
 use super::protocol::ChatMessage;
+use super::runtime::{RunLifecycle, model_or_default, run_budget, spawn_ai_run};
 use super::tools::{ToolCtx, chat_tools};
 use crate::delta::first_n;
-use crate::models::{Chat, ChatMessage as StoredChatMessage, Run, Settings, TraceEntry};
-use crate::runs::{RUN_FAILED, RUN_RUNNING, RUN_SUCCEEDED, WORKFLOW_CHAT};
+use crate::models::{Chat, ChatMessage as StoredChatMessage, DEFAULT_CHAT_MODEL, Run, TraceEntry};
+use crate::runs::WORKFLOW_CHAT;
 use crate::state::AppState;
 use crate::store::chat::{
     append_message, append_user_message, chat_messages, edit_user_message, find_chat, load_chat,
     message_position,
 };
-
-const DEFAULT_CHAT_MODEL: &str = "z-ai/glm-5.2";
-const MAX_RUN_DURATION: Duration = Duration::from_secs(4 * 60 * 60);
-
-fn chat_model(settings: &Settings) -> String {
-    if settings.chat_model.trim().is_empty() {
-        DEFAULT_CHAT_MODEL.to_string()
-    } else {
-        settings.chat_model.clone()
-    }
-}
 
 // ---------------------------------------------------------------------------
 // Message mutations
@@ -87,22 +77,14 @@ pub fn edit_chat_message(
 }
 
 fn launch_chat_run(state: &AppState, story_id: i64, chat_id: i64) -> Run {
-    let mut run = state.runs.create_chat(story_id, chat_id, WORKFLOW_CHAT);
-    run.chat_id = Some(chat_id);
-    let worker_state = state.clone();
-    let run_id = run.id.clone();
-    if let Err(err) = std::thread::Builder::new()
-        .name("ai-chat".into())
-        .spawn(move || execute_chat_run(&worker_state, chat_id, &run_id))
-    {
-        state.runs.finish(
-            &run.id,
-            RUN_FAILED,
-            "",
-            &format!("could not start AI worker: {err}"),
-        );
-    }
-    run
+    spawn_ai_run(
+        state,
+        story_id,
+        WORKFLOW_CHAT,
+        "ai-chat",
+        Some(chat_id),
+        move |state, run_id| execute_chat_run(state, chat_id, run_id),
+    )
 }
 
 // ---------------------------------------------------------------------------
@@ -110,27 +92,16 @@ fn launch_chat_run(state: &AppState, story_id: i64, chat_id: i64) -> Run {
 // ---------------------------------------------------------------------------
 
 fn execute_chat_run(state: &AppState, chat_id: i64, run_id: &str) {
-    state.runs.set_status(run_id, RUN_RUNNING);
+    let lifecycle = RunLifecycle::start(state, run_id);
+    let result = run_chat(state, chat_id, run_id);
+    lifecycle.finish(result);
+}
+
+fn run_chat(state: &AppState, chat_id: i64, run_id: &str) -> Result<String, String> {
     let (chat, rows) = {
         let conn = state.db.lock().unwrap();
-        let chat: Chat = match find_chat(&conn, chat_id) {
-            Ok(Some(chat)) => chat,
-            Ok(None) => {
-                state.runs.finish(run_id, RUN_FAILED, "", "not found");
-                return;
-            }
-            Err(err) => {
-                state.runs.finish(run_id, RUN_FAILED, "", &err);
-                return;
-            }
-        };
-        let rows = match chat_messages(&conn, chat_id) {
-            Ok(rows) => rows,
-            Err(err) => {
-                state.runs.finish(run_id, RUN_FAILED, "", &err);
-                return;
-            }
-        };
+        let chat: Chat = find_chat(&conn, chat_id)?.ok_or_else(|| "not found".to_string())?;
+        let rows = chat_messages(&conn, chat_id)?;
         (chat, rows)
     };
 
@@ -140,11 +111,7 @@ fn execute_chat_run(state: &AppState, chat_id: i64, run_id: &str) {
     } else {
         settings.chat_max_turns
     };
-    let budget = Duration::from_secs(
-        (settings.request_timeout_seconds.max(1) as u64).saturating_mul(max_turns as u64),
-    )
-    .min(MAX_RUN_DURATION);
-    let deadline = Instant::now() + budget;
+    let deadline = Instant::now() + run_budget(&settings, max_turns);
 
     let messages = {
         let mut messages = vec![ChatMessage::system(CHAT_SYSTEM_PROMPT)];
@@ -163,7 +130,7 @@ fn execute_chat_run(state: &AppState, chat_id: i64, run_id: &str) {
         };
         let mut delta = |text: &str| state.runs.append_content(run_id, text);
         let mut ctx = ToolCtx::from_state(state, chat.story_id, None);
-        let result = run_harness_messages(
+        run_harness_messages(
             &client,
             &mut ctx,
             messages,
@@ -174,34 +141,19 @@ fn execute_chat_run(state: &AppState, chat_id: i64, run_id: &str) {
                 on_delta: Some(&mut delta),
             },
             HarnessOptions {
-                model: chat_model(&settings),
+                model: model_or_default(&settings.chat_model, DEFAULT_CHAT_MODEL),
                 reasoning: reasoning_config("low"),
                 deadline: Some(deadline),
             },
-        );
-        match result {
-            Ok(text) => text,
-            Err(error) => {
-                state.runs.finish(run_id, RUN_FAILED, "", &error);
-                return;
-            }
-        }
+        )?
     };
 
     let final_text = final_text.trim().to_string();
     if final_text.is_empty() {
-        state
-            .runs
-            .finish(run_id, RUN_FAILED, "", "the model returned an empty reply");
-        return;
+        return Err("the model returned an empty reply".into());
     }
-    if let Err(error) = append_chat_message(state, chat_id, "assistant", &final_text, &activity) {
-        state.runs.finish(run_id, RUN_FAILED, "", &error);
-        return;
-    }
-    state
-        .runs
-        .finish(run_id, RUN_SUCCEEDED, &first_n(&final_text, 120), "");
+    append_chat_message(state, chat_id, "assistant", &final_text, &activity)?;
+    Ok(first_n(&final_text, 120))
 }
 
 fn chat_messages_from_rows(rows: Vec<StoredChatMessage>) -> Vec<ChatMessage> {
@@ -271,14 +223,5 @@ mod tests {
         assert_eq!(messages.len(), 2);
         assert_eq!(messages[0].role, "user");
         assert_eq!(messages[1].content, "hello");
-    }
-
-    #[test]
-    fn chat_model_falls_back() {
-        let settings = Settings {
-            chat_model: String::new(),
-            ..Settings::default()
-        };
-        assert_eq!(chat_model(&settings), DEFAULT_CHAT_MODEL);
     }
 }

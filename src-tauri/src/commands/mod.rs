@@ -10,16 +10,15 @@ pub mod stories;
 use rusqlite::Connection;
 
 use crate::models::{EMPTY_DELTA, Scene};
-use crate::status::load_story;
+use crate::state::AppState;
 
-pub fn require_active_story(
-    conn: &Connection,
-    story_id: i64,
-) -> Result<crate::models::Story, String> {
-    match load_story(conn, story_id) {
-        Ok(Some(story)) if !story.trashed => Ok(story),
-        Ok(_) => Err("not found".into()),
-        Err(err) => Err(err.to_string()),
+pub use crate::status::require_active_story;
+
+pub fn require_ai(state: &AppState) -> Result<(), String> {
+    if state.ai_enabled() {
+        Ok(())
+    } else {
+        Err("not found".into())
     }
 }
 

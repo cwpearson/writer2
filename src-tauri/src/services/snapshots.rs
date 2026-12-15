@@ -1,12 +1,16 @@
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use rusqlite::{Connection, OptionalExtension, params};
 use serde::{Deserialize, Serialize};
 
 use crate::db;
+use crate::media;
 use crate::models::{Media, Scene, Snapshot, SnapshotsPage, Story};
-use crate::status::{SCENE_COLUMNS, active_scenes, load_story, row_to_scene, row_to_story};
+use crate::status::{
+    SCENE_COLUMNS, active_scenes, require_active_story, row_to_scene, row_to_story,
+};
+use crate::store;
 
 const AUTO_SNAPSHOT_BEFORE_RESTORE: &str = "Auto-snapshot before restore";
 const AUTO_SNAPSHOT_BEFORE_AI_EDIT: &str = "Auto-snapshot before AI scene edit";
@@ -33,10 +37,6 @@ fn load_media_for_scenes(conn: &Connection, story_id: i64) -> rusqlite::Result<V
         })
     })?;
     Ok(rows.filter_map(Result::ok).collect())
-}
-
-fn snapshot_dir(media_dir: &Path, snapshot_id: i64) -> PathBuf {
-    media_dir.join("snapshots").join(snapshot_id.to_string())
 }
 
 fn copy_file(src: &Path, dst: &Path) -> std::io::Result<()> {
@@ -96,14 +96,11 @@ pub fn save_snapshot(
     let id = tx.last_insert_rowid();
     tx.commit().map_err(|err| err.to_string())?;
 
-    let dir = snapshot_dir(media_dir, id);
+    let dir = media::snapshot_dir(media_dir, id);
     if !media.is_empty() {
         fs::create_dir_all(&dir).map_err(|err| err.to_string())?;
         for item in &media {
-            let name = Path::new(&item.filename)
-                .file_name()
-                .map(|name| name.to_owned())
-                .unwrap_or_else(|| item.filename.clone().into());
+            let name = media::file_name(&item.filename);
             let src = media_dir.join(&name);
             let dst = dir.join(&name);
             match copy_file(&src, &dst) {
@@ -141,7 +138,7 @@ pub fn delete_snapshot_data(
     if changed == 0 {
         return Err("not found".into());
     }
-    let _ = fs::remove_dir_all(snapshot_dir(media_dir, snapshot_id));
+    media::remove_snapshot_dir(media_dir, snapshot_id);
     Ok(())
 }
 
@@ -159,12 +156,7 @@ pub fn apply_snapshot(
         .optional()
         .map_err(|err| err.to_string())?
         .ok_or_else(|| "not found".to_string())?;
-    let story = load_story(conn, story_id)
-        .map_err(|err| err.to_string())?
-        .ok_or_else(|| "not found".to_string())?;
-    if story.trashed {
-        return Err("not found".into());
-    }
+    require_active_story(conn, story_id)?;
     let data: SnapshotData = serde_json::from_str(&data_raw).map_err(|err| err.to_string())?;
     save_snapshot(conn, media_dir, story_id, AUTO_SNAPSHOT_BEFORE_RESTORE)?;
 
@@ -179,23 +171,11 @@ pub fn apply_snapshot(
         .collect();
     drop(scene_ids_stmt);
     if !scene_ids.is_empty() {
-        let placeholders = std::iter::repeat_n("?", scene_ids.len())
-            .collect::<Vec<_>>()
-            .join(",");
-        let params: Vec<&dyn rusqlite::ToSql> = scene_ids
-            .iter()
-            .map(|id| id as &dyn rusqlite::ToSql)
-            .collect();
-        tx.execute(
-            &format!("DELETE FROM media WHERE scene_id IN ({placeholders})"),
-            params.as_slice(),
-        )
-        .map_err(|err| err.to_string())?;
-        tx.execute(
-            &format!("DELETE FROM scenes WHERE id IN ({placeholders})"),
-            params.as_slice(),
-        )
-        .map_err(|err| err.to_string())?;
+        let placeholders = store::placeholders(scene_ids.len());
+        let media_sql = format!("DELETE FROM media WHERE scene_id IN ({placeholders})");
+        store::execute_ids(&tx, &media_sql, &scene_ids).map_err(|err| err.to_string())?;
+        let scenes_sql = format!("DELETE FROM scenes WHERE id IN ({placeholders})");
+        store::execute_ids(&tx, &scenes_sql, &scene_ids).map_err(|err| err.to_string())?;
     }
     tx.execute(
         "UPDATE stories SET title=?1, updated_at=?2 WHERE id=?3",
@@ -231,12 +211,9 @@ pub fn apply_snapshot(
     }
     tx.commit().map_err(|err| err.to_string())?;
 
-    let dir = snapshot_dir(media_dir, snapshot_id);
+    let dir = media::snapshot_dir(media_dir, snapshot_id);
     for item in &data.media {
-        let name = Path::new(&item.filename)
-            .file_name()
-            .map(|name| name.to_owned())
-            .unwrap_or_else(|| item.filename.clone().into());
+        let name = media::file_name(&item.filename);
         let dst = media_dir.join(&name);
         if dst.exists() {
             continue;
@@ -251,16 +228,6 @@ pub fn apply_snapshot(
         .map(|scene| scene.id)
         .unwrap_or(0);
     Ok(first)
-}
-
-fn require_active_story(conn: &Connection, story_id: i64) -> Result<Story, String> {
-    let story = load_story(conn, story_id)
-        .map_err(|err| err.to_string())?
-        .ok_or_else(|| "not found".to_string())?;
-    if story.trashed {
-        return Err("not found".into());
-    }
-    Ok(story)
 }
 
 pub fn list_snapshots(conn: &Connection, story_id: i64) -> Result<SnapshotsPage, String> {
@@ -417,7 +384,7 @@ mod tests {
         )
         .unwrap();
         let snap = save_snapshot(&mut conn, &media_dir, 1, "one").unwrap();
-        let snap_dir = snapshot_dir(&media_dir, snap.id);
+        let snap_dir = media::snapshot_dir(&media_dir, snap.id);
         fs::create_dir_all(&snap_dir).unwrap();
         delete_snapshot_data(&conn, &media_dir, snap.id).unwrap();
         assert!(!snap_dir.exists());

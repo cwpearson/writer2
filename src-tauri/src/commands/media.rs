@@ -7,6 +7,7 @@ use tauri::State;
 
 use crate::commands::require_active_story;
 use crate::db;
+use crate::media;
 use crate::models::{Media, UploadResponse};
 use crate::state::AppState;
 use crate::status::load_scene;
@@ -85,7 +86,7 @@ pub fn upload_scene_image(
         .map(|duration| duration.as_nanos())
         .unwrap_or(0);
     let filename = format!("{stamp}-{scene_id}.{ext}");
-    let destination = state.paths.media_dir.join(&filename);
+    let destination = media::media_path(&state.paths.media_dir, &filename);
     fs::copy(source, &destination).map_err(|_| "Could not store image".to_string())?;
     let inserted = conn.execute(
         "INSERT INTO media (scene_id, filename, content_type, created_at) VALUES (?1, ?2, ?3, ?4)",

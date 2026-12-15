@@ -1,19 +1,12 @@
 use rusqlite::OptionalExtension;
 use tauri::State;
 
+use crate::commands::{require_active_story, require_ai};
 use crate::delta::scene_label;
 use crate::models::*;
 use crate::runs::{WORKFLOW_CHARACTERS, WORKFLOW_PLOT};
 use crate::state::AppState;
-use crate::status::{active_scenes, load_story, scene_summary_status};
-
-fn require_ai(state: &AppState) -> Result<(), String> {
-    if state.ai_enabled() {
-        Ok(())
-    } else {
-        Err("not found".into())
-    }
-}
+use crate::status::{active_scenes, scene_summary_status};
 
 #[tauri::command]
 pub fn get_characters_page(
@@ -22,12 +15,7 @@ pub fn get_characters_page(
 ) -> Result<CharactersPage, String> {
     require_ai(&state)?;
     let conn = state.db.lock().unwrap();
-    let story = load_story(&conn, story_id)
-        .map_err(|err| err.to_string())?
-        .ok_or_else(|| "not found".to_string())?;
-    if story.trashed {
-        return Err("not found".into());
-    }
+    let story = require_active_story(&conn, story_id)?;
     let (characters, first_scene_id) = crate::characters::characters_page_view(&conn, story_id)?;
     let last_run = state.runs.latest(story_id, WORKFLOW_CHARACTERS);
     Ok(CharactersPage {
@@ -42,12 +30,7 @@ pub fn get_characters_page(
 pub fn get_plot_page(state: State<'_, AppState>, story_id: i64) -> Result<PlotPage, String> {
     require_ai(&state)?;
     let conn = state.db.lock().unwrap();
-    let story = load_story(&conn, story_id)
-        .map_err(|err| err.to_string())?
-        .ok_or_else(|| "not found".to_string())?;
-    if story.trashed {
-        return Err("not found".into());
-    }
+    let story = require_active_story(&conn, story_id)?;
     let scenes = active_scenes(&conn, story_id).map_err(|err| err.to_string())?;
     let mut summaries = std::collections::HashMap::new();
     {
@@ -103,12 +86,7 @@ pub fn get_whatsnext_page(
 ) -> Result<WhatsNextPage, String> {
     require_ai(&state)?;
     let conn = state.db.lock().unwrap();
-    let story = load_story(&conn, story_id)
-        .map_err(|err| err.to_string())?
-        .ok_or_else(|| "not found".to_string())?;
-    if story.trashed {
-        return Err("not found".into());
-    }
+    let story = require_active_story(&conn, story_id)?;
     let first_scene_id = active_scenes(&conn, story_id)
         .map_err(|err| err.to_string())?
         .into_iter()
@@ -149,12 +127,7 @@ pub fn start_characters_run(
     require_ai(&state)?;
     {
         let conn = state.db.lock().unwrap();
-        let story = load_story(&conn, story_id)
-            .map_err(|err| err.to_string())?
-            .ok_or_else(|| "not found".to_string())?;
-        if story.trashed {
-            return Err("not found".into());
-        }
+        require_active_story(&conn, story_id)?;
     }
     let run = crate::ai::launch_characters(state.inner(), story_id);
     Ok(StartRunResponse { run_id: run.id })
@@ -168,12 +141,7 @@ pub fn start_plot_run(
     require_ai(&state)?;
     {
         let conn = state.db.lock().unwrap();
-        let story = load_story(&conn, story_id)
-            .map_err(|err| err.to_string())?
-            .ok_or_else(|| "not found".to_string())?;
-        if story.trashed {
-            return Err("not found".into());
-        }
+        require_active_story(&conn, story_id)?;
     }
     let run = crate::ai::launch_plot(state.inner(), story_id);
     Ok(StartRunResponse { run_id: run.id })
@@ -187,12 +155,7 @@ pub fn start_whatsnext_run(
     require_ai(&state)?;
     {
         let conn = state.db.lock().unwrap();
-        let story = load_story(&conn, story_id)
-            .map_err(|err| err.to_string())?
-            .ok_or_else(|| "not found".to_string())?;
-        if story.trashed {
-            return Err("not found".into());
-        }
+        require_active_story(&conn, story_id)?;
     }
     let run = crate::ai::launch_whatsnext(state.inner(), story_id);
     Ok(StartRunResponse { run_id: run.id })

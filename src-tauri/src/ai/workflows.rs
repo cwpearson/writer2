@@ -1,4 +1,4 @@
-use std::time::{Duration, Instant};
+use std::time::Instant;
 
 use chrono::{DateTime, Utc};
 use rusqlite::OptionalExtension;
@@ -10,76 +10,51 @@ use super::prompts::{
     build_whats_next_prompt, character_task, count_whats_next_headings, plot_task,
 };
 use super::protocol::{ChatMessage, ChatRequest};
+use super::runtime::{RunLifecycle, model_or_default, run_budget, spawn_ai_run};
 use super::tools::{ToolCtx, character_harness_tools, plot_harness_tools};
 use crate::db;
-use crate::models::{Run, Settings};
-use crate::runs::{
-    RUN_FAILED, RUN_RUNNING, RUN_SUCCEEDED, TRACE_STATUS, WORKFLOW_CHARACTERS, WORKFLOW_PLOT,
-    WORKFLOW_WHATS_NEXT,
-};
+use crate::models::{DEFAULT_WHATS_NEXT_MODEL, Run, Settings};
+use crate::runs::{TRACE_STATUS, WORKFLOW_CHARACTERS, WORKFLOW_PLOT, WORKFLOW_WHATS_NEXT};
 use crate::state::AppState;
 
-const MAX_RUN_DURATION: Duration = Duration::from_secs(4 * 60 * 60);
 const MAX_TURNS_CEILING: i64 = 500;
 const DEFAULT_TURNS_PER_SCENE: i64 = 20;
-const DEFAULT_WHATS_NEXT_MODEL: &str = "z-ai/glm-5.2";
 
 // ---------------------------------------------------------------------------
 // Launching
 // ---------------------------------------------------------------------------
 
 pub fn launch_characters(state: &AppState, story_id: i64) -> Run {
-    let run = state.runs.create(story_id, WORKFLOW_CHARACTERS);
-    let worker_state = state.clone();
-    let run_id = run.id.clone();
-    if let Err(err) = std::thread::Builder::new()
-        .name("ai-characters".into())
-        .spawn(move || execute_character_run(&worker_state, story_id, &run_id))
-    {
-        state.runs.finish(
-            &run.id,
-            RUN_FAILED,
-            "",
-            &format!("could not start AI worker: {err}"),
-        );
-    }
-    run
+    spawn_ai_run(
+        state,
+        story_id,
+        WORKFLOW_CHARACTERS,
+        "ai-characters",
+        None,
+        move |state, run_id| execute_character_run(state, story_id, run_id),
+    )
 }
 
 pub fn launch_plot(state: &AppState, story_id: i64) -> Run {
-    let run = state.runs.create(story_id, WORKFLOW_PLOT);
-    let worker_state = state.clone();
-    let run_id = run.id.clone();
-    if let Err(err) = std::thread::Builder::new()
-        .name("ai-plot".into())
-        .spawn(move || execute_plot_run(&worker_state, story_id, &run_id))
-    {
-        state.runs.finish(
-            &run.id,
-            RUN_FAILED,
-            "",
-            &format!("could not start AI worker: {err}"),
-        );
-    }
-    run
+    spawn_ai_run(
+        state,
+        story_id,
+        WORKFLOW_PLOT,
+        "ai-plot",
+        None,
+        move |state, run_id| execute_plot_run(state, story_id, run_id),
+    )
 }
 
 pub fn launch_whatsnext(state: &AppState, story_id: i64) -> Run {
-    let run = state.runs.create(story_id, WORKFLOW_WHATS_NEXT);
-    let worker_state = state.clone();
-    let run_id = run.id.clone();
-    if let Err(err) = std::thread::Builder::new()
-        .name("ai-whatsnext".into())
-        .spawn(move || execute_whats_next_run(&worker_state, story_id, &run_id))
-    {
-        state.runs.finish(
-            &run.id,
-            RUN_FAILED,
-            "",
-            &format!("could not start AI worker: {err}"),
-        );
-    }
-    run
+    spawn_ai_run(
+        state,
+        story_id,
+        WORKFLOW_WHATS_NEXT,
+        "ai-whatsnext",
+        None,
+        move |state, run_id| execute_whats_next_run(state, story_id, run_id),
+    )
 }
 
 // ---------------------------------------------------------------------------
@@ -136,6 +111,16 @@ struct HarnessWorkflow<'a> {
 }
 
 fn execute_harness_run(state: &AppState, run_id: &str, workflow: HarnessWorkflow<'_>) {
+    let lifecycle = RunLifecycle::start(state, run_id);
+    let result = run_harness_workflow(state, run_id, workflow);
+    lifecycle.finish(result);
+}
+
+fn run_harness_workflow(
+    state: &AppState,
+    run_id: &str,
+    workflow: HarnessWorkflow<'_>,
+) -> Result<String, String> {
     let HarnessWorkflow {
         story_id,
         workflow,
@@ -146,7 +131,6 @@ fn execute_harness_run(state: &AppState, run_id: &str, workflow: HarnessWorkflow
         tools,
         save_watermark,
     } = workflow;
-    state.runs.set_status(run_id, RUN_RUNNING);
     let mut trace = |kind: &str, text: &str| state.runs.append(run_id, kind, text);
     trace(
         TRACE_STATUS,
@@ -159,7 +143,7 @@ fn execute_harness_run(state: &AppState, run_id: &str, workflow: HarnessWorkflow
 
     let client = OpenRouterClient::new(state.http.clone(), &settings);
     let mut ctx = ToolCtx::from_state(state, story_id, since);
-    let result = run_harness_with_options(
+    let summary = run_harness_with_options(
         &client,
         &mut ctx,
         HarnessPrompt {
@@ -173,26 +157,9 @@ fn execute_harness_run(state: &AppState, run_id: &str, workflow: HarnessWorkflow
             deadline: Some(deadline),
             ..HarnessOptions::default()
         },
-    );
-
-    let summary = match result {
-        Ok(summary) => summary,
-        Err(error) => {
-            state.runs.finish(run_id, RUN_FAILED, "", &error);
-            return;
-        }
-    };
-    if let Err(error) = save_watermark(state, story_id) {
-        state.runs.finish(run_id, RUN_FAILED, "", &error);
-        return;
-    }
-    state.runs.finish(run_id, RUN_SUCCEEDED, &summary, "");
-}
-
-fn run_budget(settings: &Settings, turns: i64) -> Duration {
-    let seconds =
-        (settings.request_timeout_seconds.max(1) as u64).saturating_mul(turns.max(1) as u64);
-    Duration::from_secs(seconds).min(MAX_RUN_DURATION)
+    )?;
+    save_watermark(state, story_id)?;
+    Ok(summary)
 }
 
 /// Scales the turn budget with story size: more scenes get proportionally more
@@ -266,28 +233,12 @@ fn save_plot_watermark(state: &AppState, story_id: i64) -> Result<(), String> {
 // Writer's block
 // ---------------------------------------------------------------------------
 
-fn whats_next_model(settings: &Settings) -> String {
-    if settings.whats_next_model.trim().is_empty() {
-        DEFAULT_WHATS_NEXT_MODEL.to_string()
-    } else {
-        settings.whats_next_model.clone()
-    }
-}
-
 fn execute_whats_next_run(state: &AppState, story_id: i64, run_id: &str) {
-    state.runs.set_status(run_id, RUN_RUNNING);
+    let lifecycle = RunLifecycle::start(state, run_id);
     let settings = state.settings();
-    let budget =
-        Duration::from_secs(settings.request_timeout_seconds.max(1) as u64).min(MAX_RUN_DURATION);
-    let deadline = Instant::now() + budget;
-    let summary = match run_whats_next(state, story_id, &settings, deadline) {
-        Ok(summary) => summary,
-        Err(error) => {
-            state.runs.finish(run_id, RUN_FAILED, "", &error);
-            return;
-        }
-    };
-    state.runs.finish(run_id, RUN_SUCCEEDED, &summary, "");
+    let deadline = Instant::now() + run_budget(&settings, 1);
+    let result = run_whats_next(state, story_id, &settings, deadline);
+    lifecycle.finish(result);
 }
 
 fn run_whats_next(
@@ -304,8 +255,8 @@ fn run_whats_next(
         build_whats_next_prompt(&conn, story_id)?
     };
     let client = OpenRouterClient::new(state.http.clone(), settings);
-    let mut request = ChatRequest {
-        model: whats_next_model(settings),
+    let request = ChatRequest {
+        model: model_or_default(&settings.whats_next_model, DEFAULT_WHATS_NEXT_MODEL),
         messages: vec![
             ChatMessage::system(WHATS_NEXT_SYSTEM_PROMPT),
             ChatMessage::user(prompt.clone()),
@@ -315,7 +266,6 @@ fn run_whats_next(
         provider: None,
         stream: false,
     };
-    let _ = &mut request;
     let response = client.complete(request)?;
     let Some(choice) = response.choices.into_iter().next() else {
         return Err("model returned no choices".into());
@@ -350,31 +300,4 @@ fn save_whats_next(
     )
     .map_err(|err| err.to_string())?;
     Ok(())
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::models::Settings;
-
-    #[test]
-    fn budget_is_capped_at_four_hours() {
-        let settings = Settings {
-            request_timeout_seconds: 3600,
-            ..Settings::default()
-        };
-        assert_eq!(run_budget(&settings, 2), Duration::from_secs(7200));
-        assert_eq!(run_budget(&settings, 99), MAX_RUN_DURATION);
-    }
-
-    #[test]
-    fn whats_next_model_falls_back() {
-        let mut settings = Settings {
-            whats_next_model: String::new(),
-            ..Settings::default()
-        };
-        assert_eq!(whats_next_model(&settings), DEFAULT_WHATS_NEXT_MODEL);
-        settings.whats_next_model = "custom/model".into();
-        assert_eq!(whats_next_model(&settings), "custom/model");
-    }
 }

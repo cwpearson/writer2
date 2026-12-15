@@ -2,6 +2,12 @@ use serde::{Deserialize, Serialize};
 
 pub const EMPTY_DELTA: &str = r#"{"ops":[{"insert":"\n"}]}"#;
 
+pub const DEFAULT_OPENROUTER_MODEL: &str = "deepseek/deepseek-v4.1-flash";
+pub const DEFAULT_WHATS_NEXT_MODEL: &str = "z-ai/glm-5.2";
+pub const DEFAULT_CHAT_MODEL: &str = "z-ai/glm-5.2";
+pub const DEFAULT_REASONING_EFFORT: &str = "low";
+pub const DEFAULT_DATA_COLLECTION: &str = "deny";
+
 pub const STATUS_OK: &str = "ok";
 pub const STATUS_STALE: &str = "stale";
 pub const STATUS_MISSING: &str = "missing";
@@ -320,11 +326,11 @@ impl Default for Settings {
     fn default() -> Self {
         Self {
             openrouter_api_key: String::new(),
-            openrouter_model: "deepseek/deepseek-v4.1-flash".into(),
-            whats_next_model: "z-ai/glm-5.2".into(),
-            chat_model: "z-ai/glm-5.2".into(),
-            reasoning_effort: "low".into(),
-            data_collection: "deny".into(),
+            openrouter_model: DEFAULT_OPENROUTER_MODEL.into(),
+            whats_next_model: DEFAULT_WHATS_NEXT_MODEL.into(),
+            chat_model: DEFAULT_CHAT_MODEL.into(),
+            reasoning_effort: DEFAULT_REASONING_EFFORT.into(),
+            data_collection: DEFAULT_DATA_COLLECTION.into(),
             zdr: true,
             max_turns: 16,
             chat_max_turns: 16,

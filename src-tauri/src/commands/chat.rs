@@ -1,17 +1,10 @@
 use tauri::State;
 
+use crate::commands::{require_active_story, require_ai};
 use crate::models::*;
 use crate::state::AppState;
-use crate::status::{active_scenes, load_story};
+use crate::status::active_scenes;
 use crate::store::chat as chat_store;
-
-fn require_ai(state: &AppState) -> Result<(), String> {
-    if state.ai_enabled() {
-        Ok(())
-    } else {
-        Err("not found".into())
-    }
-}
 
 fn trace_for_message(row: &ChatMessage) -> Vec<TraceEntry> {
     if row.trace.trim().is_empty() {
@@ -38,12 +31,7 @@ pub fn get_chat_page(
 ) -> Result<ChatPage, String> {
     require_ai(&state)?;
     let conn = state.db.lock().unwrap();
-    let story = load_story(&conn, story_id)
-        .map_err(|err| err.to_string())?
-        .ok_or_else(|| "not found".to_string())?;
-    if story.trashed {
-        return Err("not found".into());
-    }
+    let story = require_active_story(&conn, story_id)?;
     let first_scene_id = active_scenes(&conn, story_id)
         .map_err(|err| err.to_string())?
         .into_iter()
@@ -130,12 +118,7 @@ pub fn get_chat_transcript(
 pub fn create_chat(state: State<'_, AppState>, story_id: i64) -> Result<i64, String> {
     require_ai(&state)?;
     let conn = state.db.lock().unwrap();
-    let story = load_story(&conn, story_id)
-        .map_err(|err| err.to_string())?
-        .ok_or_else(|| "not found".to_string())?;
-    if story.trashed {
-        return Err("not found".into());
-    }
+    require_active_story(&conn, story_id)?;
     chat_store::create_chat(&conn, story_id)
 }
 

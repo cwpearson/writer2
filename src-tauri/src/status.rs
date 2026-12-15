@@ -132,6 +132,14 @@ pub fn load_story(conn: &Connection, story_id: i64) -> rusqlite::Result<Option<S
     .optional()
 }
 
+pub fn require_active_story(conn: &Connection, story_id: i64) -> Result<Story, String> {
+    match load_story(conn, story_id) {
+        Ok(Some(story)) if !story.trashed => Ok(story),
+        Ok(_) => Err("not found".into()),
+        Err(err) => Err(err.to_string()),
+    }
+}
+
 pub fn load_scene(conn: &Connection, scene_id: i64) -> rusqlite::Result<Option<Scene>> {
     conn.query_row(
         &format!("SELECT {SCENE_COLUMNS} FROM scenes WHERE id=?1"),

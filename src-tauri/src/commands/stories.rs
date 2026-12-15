@@ -1,16 +1,17 @@
 use std::collections::HashMap;
-use std::fs;
 use std::path::Path;
 
 use chrono::{DateTime, Datelike, Duration, Local, Utc};
-use rusqlite::params;
+use rusqlite::{Connection, params};
 use tauri::State;
 
 use crate::commands::insert_scene;
 use crate::db;
+use crate::media;
 use crate::models::{CreateStoryResponse, HomePage, Story, StoryGroup};
 use crate::state::AppState;
 use crate::status::row_to_story;
+use crate::store;
 
 fn parse_time(raw: &str) -> DateTime<Utc> {
     DateTime::parse_from_rfc3339(raw)
@@ -180,65 +181,36 @@ pub fn restore_story(state: State<'_, AppState>, story_id: i64) -> Result<(), St
     Ok(())
 }
 
-fn media_filenames(conn: &rusqlite::Connection, story_ids: &[i64]) -> Vec<String> {
-    if story_ids.is_empty() {
-        return Vec::new();
+fn delete_stories_tx(conn: &mut Connection, media_dir: &Path, ids: &[i64]) -> Result<(), String> {
+    if ids.is_empty() {
+        return Ok(());
     }
-    let placeholders = std::iter::repeat_n("?", story_ids.len())
-        .collect::<Vec<_>>()
-        .join(",");
-    let sql = format!(
-        "SELECT m.filename FROM media m JOIN scenes s ON s.id=m.scene_id WHERE s.story_id IN ({placeholders})"
-    );
-    let Ok(mut stmt) = conn.prepare(&sql) else {
-        return Vec::new();
-    };
-    let params: Vec<&dyn rusqlite::ToSql> = story_ids
-        .iter()
-        .map(|id| id as &dyn rusqlite::ToSql)
-        .collect();
-    stmt.query_map(params.as_slice(), |row| row.get::<_, String>(0))
-        .map(|rows| rows.filter_map(Result::ok).collect())
-        .unwrap_or_default()
-}
-
-fn snapshot_ids(conn: &rusqlite::Connection, story_ids: &[i64]) -> Vec<i64> {
-    if story_ids.is_empty() {
-        return Vec::new();
+    let tx = conn.transaction().map_err(|err| err.to_string())?;
+    let filenames = media::filenames_for_stories(&tx, ids);
+    let snapshots = media::snapshot_ids_for_stories(&tx, ids);
+    let placeholders = store::placeholders(ids.len());
+    for table in [
+        "characters",
+        "scene_summaries",
+        "ai_story_states",
+        "ai_plot_states",
+        "whats_next_states",
+    ] {
+        let sql = format!("DELETE FROM {table} WHERE story_id IN ({placeholders})");
+        store::execute_ids(&tx, &sql, ids).map_err(|err| err.to_string())?;
     }
-    let placeholders = std::iter::repeat_n("?", story_ids.len())
-        .collect::<Vec<_>>()
-        .join(",");
-    let sql = format!("SELECT id FROM snapshots WHERE story_id IN ({placeholders})");
-    let Ok(mut stmt) = conn.prepare(&sql) else {
-        return Vec::new();
-    };
-    let params: Vec<&dyn rusqlite::ToSql> = story_ids
-        .iter()
-        .map(|id| id as &dyn rusqlite::ToSql)
-        .collect();
-    stmt.query_map(params.as_slice(), |row| row.get::<_, i64>(0))
-        .map(|rows| rows.filter_map(Result::ok).collect())
-        .unwrap_or_default()
-}
-
-fn remove_files(media_dir: &Path, filenames: &[String]) {
-    for filename in filenames {
-        let _ = fs::remove_file(media_dir.join(filename));
-    }
-}
-
-pub fn remove_snapshot_dirs(media_dir: &Path, ids: &[i64]) {
-    for id in ids {
-        let _ = fs::remove_dir_all(media_dir.join("snapshots").join(id.to_string()));
-    }
+    let sql = format!("DELETE FROM stories WHERE id IN ({placeholders})");
+    store::execute_ids(&tx, &sql, ids).map_err(|err| err.to_string())?;
+    tx.commit().map_err(|err| err.to_string())?;
+    media::remove_files(media_dir, &filenames);
+    media::remove_snapshot_dirs(media_dir, &snapshots);
+    Ok(())
 }
 
 #[tauri::command]
 pub fn delete_story_forever(state: State<'_, AppState>, story_id: i64) -> Result<(), String> {
     let mut conn = state.db.lock().unwrap();
-    let tx = conn.transaction().map_err(|err| err.to_string())?;
-    let exists = tx
+    let exists = conn
         .query_row(
             "SELECT COUNT(*) FROM stories WHERE id=?1 AND trashed=1",
             [story_id],
@@ -248,65 +220,22 @@ pub fn delete_story_forever(state: State<'_, AppState>, story_id: i64) -> Result
     if exists == 0 {
         return Ok(());
     }
-    let filenames = media_filenames(&tx, &[story_id]);
-    let snaps = snapshot_ids(&tx, &[story_id]);
-    tx.execute("DELETE FROM characters WHERE story_id=?1", [story_id])
-        .map_err(|err| err.to_string())?;
-    tx.execute("DELETE FROM scene_summaries WHERE story_id=?1", [story_id])
-        .map_err(|err| err.to_string())?;
-    tx.execute("DELETE FROM ai_story_states WHERE story_id=?1", [story_id])
-        .map_err(|err| err.to_string())?;
-    tx.execute("DELETE FROM ai_plot_states WHERE story_id=?1", [story_id])
-        .map_err(|err| err.to_string())?;
-    tx.execute(
-        "DELETE FROM whats_next_states WHERE story_id=?1",
-        [story_id],
-    )
-    .map_err(|err| err.to_string())?;
-    tx.execute("DELETE FROM stories WHERE id=?1", [story_id])
-        .map_err(|err| err.to_string())?;
-    tx.commit().map_err(|err| err.to_string())?;
-    remove_files(&state.paths.media_dir, &filenames);
-    remove_snapshot_dirs(&state.paths.media_dir, &snaps);
-    Ok(())
+    delete_stories_tx(&mut conn, &state.paths.media_dir, &[story_id])
 }
 
 #[tauri::command]
 pub fn empty_story_trash(state: State<'_, AppState>) -> Result<(), String> {
     let mut conn = state.db.lock().unwrap();
-    let tx = conn.transaction().map_err(|err| err.to_string())?;
-    let mut stmt = tx
-        .prepare("SELECT id FROM stories WHERE trashed=1")
-        .map_err(|err| err.to_string())?;
-    let ids: Vec<i64> = stmt
-        .query_map([], |row| row.get(0))
-        .map_err(|err| err.to_string())?
-        .filter_map(Result::ok)
-        .collect();
-    drop(stmt);
-    if ids.is_empty() {
-        return Ok(());
-    }
-    let filenames = media_filenames(&tx, &ids);
-    let snaps = snapshot_ids(&tx, &ids);
-    for id in &ids {
-        tx.execute("DELETE FROM characters WHERE story_id=?1", [id])
+    let ids: Vec<i64> = {
+        let mut stmt = conn
+            .prepare("SELECT id FROM stories WHERE trashed=1")
             .map_err(|err| err.to_string())?;
-        tx.execute("DELETE FROM scene_summaries WHERE story_id=?1", [id])
+        let rows = stmt
+            .query_map([], |row| row.get(0))
             .map_err(|err| err.to_string())?;
-        tx.execute("DELETE FROM ai_story_states WHERE story_id=?1", [id])
-            .map_err(|err| err.to_string())?;
-        tx.execute("DELETE FROM ai_plot_states WHERE story_id=?1", [id])
-            .map_err(|err| err.to_string())?;
-        tx.execute("DELETE FROM whats_next_states WHERE story_id=?1", [id])
-            .map_err(|err| err.to_string())?;
-        tx.execute("DELETE FROM stories WHERE id=?1", [id])
-            .map_err(|err| err.to_string())?;
-    }
-    tx.commit().map_err(|err| err.to_string())?;
-    remove_files(&state.paths.media_dir, &filenames);
-    remove_snapshot_dirs(&state.paths.media_dir, &snaps);
-    Ok(())
+        rows.filter_map(Result::ok).collect()
+    };
+    delete_stories_tx(&mut conn, &state.paths.media_dir, &ids)
 }
 
 #[cfg(test)]

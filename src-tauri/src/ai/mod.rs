@@ -6,6 +6,7 @@ pub mod client;
 pub mod harness;
 pub mod prompts;
 pub mod protocol;
+pub mod runtime;
 pub mod tools;
 pub mod transport;
 pub mod workflows;

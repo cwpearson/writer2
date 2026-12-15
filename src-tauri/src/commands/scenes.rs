@@ -1,5 +1,4 @@
 use std::collections::HashSet;
-use std::fs;
 
 use rusqlite::params;
 use serde::{Deserialize, Serialize};
@@ -8,9 +7,11 @@ use tauri::State;
 use crate::commands::{insert_scene, require_active_story, touch_story};
 use crate::db;
 use crate::delta::{delta_text, first_n, plain_delta, valid_delta, word_count};
+use crate::media;
 use crate::models::{CreateSceneResponse, SaveSceneResponse, StoryEditorPage, TrashSceneResponse};
 use crate::state::AppState;
 use crate::status::{active_scenes, load_scene, trashed_scenes};
+use crate::store;
 
 fn editor_page(
     conn: &rusqlite::Connection,
@@ -293,28 +294,6 @@ pub fn restore_scene(
     Ok(())
 }
 
-fn delete_media_files(conn: &rusqlite::Connection, media_dir: &std::path::Path, scene_ids: &[i64]) {
-    if scene_ids.is_empty() {
-        return;
-    }
-    let placeholders = std::iter::repeat_n("?", scene_ids.len())
-        .collect::<Vec<_>>()
-        .join(",");
-    let sql = format!("SELECT filename FROM media WHERE scene_id IN ({placeholders})");
-    let Ok(mut stmt) = conn.prepare(&sql) else {
-        return;
-    };
-    let params: Vec<&dyn rusqlite::ToSql> = scene_ids
-        .iter()
-        .map(|id| id as &dyn rusqlite::ToSql)
-        .collect();
-    if let Ok(rows) = stmt.query_map(params.as_slice(), |row| row.get::<_, String>(0)) {
-        for filename in rows.filter_map(Result::ok) {
-            let _ = fs::remove_file(media_dir.join(filename));
-        }
-    }
-}
-
 #[tauri::command]
 pub fn delete_scene_forever(
     state: State<'_, AppState>,
@@ -332,7 +311,7 @@ pub fn delete_scene_forever(
     if trashed == 0 {
         return Err("not found".into());
     }
-    delete_media_files(&conn, &state.paths.media_dir, &[scene_id]);
+    media::delete_scene_files(&conn, &state.paths.media_dir, &[scene_id]);
     conn.execute("DELETE FROM scenes WHERE id=?1", [scene_id])
         .map_err(|err| err.to_string())?;
     touch_story(&conn, story_id).map_err(|err| err.to_string())?;
@@ -354,15 +333,12 @@ pub fn empty_trash(state: State<'_, AppState>, story_id: i64) -> Result<(), Stri
     if ids.is_empty() {
         return Ok(());
     }
-    delete_media_files(&conn, &state.paths.media_dir, &ids);
-    let placeholders = std::iter::repeat_n("?", ids.len())
-        .collect::<Vec<_>>()
-        .join(",");
-    let sql = format!("DELETE FROM scenes WHERE id IN ({placeholders})");
-    let params: Vec<&dyn rusqlite::ToSql> =
-        ids.iter().map(|id| id as &dyn rusqlite::ToSql).collect();
-    conn.execute(&sql, params.as_slice())
-        .map_err(|err| err.to_string())?;
+    media::delete_scene_files(&conn, &state.paths.media_dir, &ids);
+    let sql = format!(
+        "DELETE FROM scenes WHERE id IN ({})",
+        store::placeholders(ids.len())
+    );
+    store::execute_ids(&conn, &sql, &ids).map_err(|err| err.to_string())?;
     touch_story(&conn, story_id).map_err(|err| err.to_string())?;
     Ok(())
 }

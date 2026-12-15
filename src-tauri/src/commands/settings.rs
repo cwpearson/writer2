@@ -1,6 +1,9 @@
 use tauri::State;
 
-use crate::models::{Bootstrap, Settings};
+use crate::models::{
+    Bootstrap, DEFAULT_CHAT_MODEL, DEFAULT_DATA_COLLECTION, DEFAULT_OPENROUTER_MODEL,
+    DEFAULT_REASONING_EFFORT, DEFAULT_WHATS_NEXT_MODEL, Settings,
+};
 use crate::state::AppState;
 
 #[tauri::command]
@@ -33,12 +36,11 @@ pub fn save_settings(state: State<'_, AppState>, settings: Settings) -> Result<S
     }
     let mut next = settings;
     next.openrouter_api_key = next.openrouter_api_key.trim().to_string();
-    next.openrouter_model =
-        default_if_empty(&next.openrouter_model, "deepseek/deepseek-v4.1-flash");
-    next.whats_next_model = default_if_empty(&next.whats_next_model, "z-ai/glm-5.2");
-    next.chat_model = default_if_empty(&next.chat_model, "z-ai/glm-5.2");
-    next.reasoning_effort = default_if_empty(&next.reasoning_effort, "low");
-    next.data_collection = default_if_empty(&next.data_collection, "deny");
+    next.openrouter_model = default_if_empty(&next.openrouter_model, DEFAULT_OPENROUTER_MODEL);
+    next.whats_next_model = default_if_empty(&next.whats_next_model, DEFAULT_WHATS_NEXT_MODEL);
+    next.chat_model = default_if_empty(&next.chat_model, DEFAULT_CHAT_MODEL);
+    next.reasoning_effort = default_if_empty(&next.reasoning_effort, DEFAULT_REASONING_EFFORT);
+    next.data_collection = default_if_empty(&next.data_collection, DEFAULT_DATA_COLLECTION);
     state.save_settings(next.clone())?;
     Ok(next)
 }

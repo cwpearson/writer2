@@ -5,6 +5,7 @@ mod commands;
 mod config;
 mod db;
 mod delta;
+mod media;
 mod models;
 mod runs;
 mod services;
@@ -78,7 +79,7 @@ fn media_response(state: &state::AppState, uri_path: &str) -> tauri::http::Respo
             .body(b"not found".to_vec())
             .unwrap();
     };
-    match std::fs::read(state.paths.media_dir.join(&media.filename)) {
+    match std::fs::read(media::media_path(&state.paths.media_dir, &media.filename)) {
         Ok(bytes) => Response::builder()
             .status(StatusCode::OK)
             .header(header::CONTENT_TYPE, media.content_type)
